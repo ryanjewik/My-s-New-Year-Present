@@ -1,7 +1,7 @@
 import { isMuted } from "./mute";
 
 /** The sound effects, quietest in meaning first. When several happen at once, only the last of these is heard. */
-const order = ["tap", "close", "open", "page", "place", "remove", "ready", "done"] as const;
+const order = ["tap", "close", "open", "go", "page", "place", "remove", "ready", "done"] as const;
 export type Sound = (typeof order)[number];
 
 /** They're made here instead of loaded, so there's nothing to download. Everything is soft: paper, wood and a small music box. */
@@ -25,9 +25,16 @@ const recipes: Record<Sound, (tools: Tools) => void> = {
     note(0, 659, 0.11, 0.07);
     note(0.06, 440, 0.15, 0.07);
   },
-  page({ paper }) {
-    paper(0, 1100, 3400, 0.2, 0.3);
-    paper(0.17, 2600, 700, 0.24, 0.24);
+  /** Moving around the site */
+  go({ note }) {
+    note(0, 392, 0.2, 0.08);
+    note(0.07, 523, 0.28, 0.07);
+  },
+  /** A page turning in the scrapbook. Kept low, because higher air sounds like static. */
+  page({ note, paper }) {
+    paper(0, 320, 620, 0.24, 0.13);
+    paper(0.16, 520, 240, 0.22, 0.1);
+    note(0.27, 170, 0.09, 0.07, 120);
   },
   place({ note, paper }) {
     note(0, 210, 0.1, 0.24, 120);
@@ -111,7 +118,7 @@ export function play(sound: Sound) {
   }, 0);
 }
 
-/** Every button taps and every link turns a page, unless something more particular is playing. */
+/** Every button taps and every link chimes, unless something more particular is playing. */
 export function listenForTaps() {
   function onClick(event: MouseEvent) {
     if (isMuted("effects") && !(event.target as Element).closest?.(".sound")) return;
@@ -121,7 +128,7 @@ export function listenForTaps() {
     const pressed = (event.target as Element).closest?.("a, button, summary, select, label:has(input[type=radio], input[type=checkbox])");
     // Wrapped has its song
     if (!pressed || pressed.closest(".player")) return;
-    play(pressed.matches("a[href]") ? "page" : "tap");
+    play(pressed.matches("a[href]") ? "go" : "tap");
   }
   // Early, so it's heard about even when something stops the click
   window.addEventListener("click", onClick, true);
