@@ -1,12 +1,42 @@
 import type { WrappedSlide } from "../wrapped/types";
+import type { BucketItem } from "./bucket";
+import type { Media, TripEvent } from "./media";
 import { neon } from "./neon";
+import type { BookPage, PageItem } from "../scrapbook/geometry";
+import type { Group } from "../scrapbook/groups";
+import type { Visit } from "./visits";
+
+/** The everyday actions on one database table. */
+export interface Table<Row extends { id: string }> {
+  list(): Promise<Row[]>;
+  add(values: Partial<Row>): Promise<Row>;
+  addMany(rows: Partial<Row>[]): Promise<void>;
+  change(id: string, values: Partial<Row>): Promise<Row>;
+  remove(id: string): Promise<void>;
+  /** Rows that are already gone don't count as a failure. */
+  removeMany(ids: string[]): Promise<void>;
+}
 
 export interface DataSource {
-  getNextVisit(): Promise<Date | null>;
-  saveNextVisit(date: Date): Promise<void>;
+  visits: Table<Visit>;
+  bucketList: Table<BucketItem>;
+  media: Table<Media>;
+  events: Table<TripEvent>;
+  pages: Table<BookPage>;
+  pageItems: Table<PageItem>;
+  groups: Table<Group>;
   /** The photo on the Wrapped card, if one has been picked. */
   getCoverPhotoId(): Promise<string | null>;
   getWrappedSlides(year: number): Promise<WrappedSlide[]>;
+}
+
+/**
+ * Only the columns every row has. A column that's missing from some rows would be saved as empty in them,
+ * and asking for defaults instead is refused, because signed-in users can't run auth.uid() themselves.
+ */
+export function sameColumns<Row extends object>(rows: Row[]): Partial<Row>[] {
+  const shared = Object.keys(rows[0] ?? {}).filter((key) => rows.every((row) => key in row));
+  return rows.map((row) => Object.fromEntries(shared.map((key) => [key, row[key as keyof Row]])) as Partial<Row>);
 }
 
 function client() {
@@ -14,23 +44,48 @@ function client() {
   return neon;
 }
 
-const live: DataSource = {
-  async getNextVisit() {
-    const { data, error } = await client().from("settings").select("next_visit_at").maybeSingle();
-    if (error) throw error;
-    return data?.next_visit_at ? new Date(data.next_visit_at) : null;
-  },
+function table<Row extends { id: string }>(name: string, order = "created_at"): Table<Row> {
+  // Each change asks for its row back: one the access rules blocked would
+  // otherwise look like it worked.
+  return {
+    async list() {
+      const { data, error } = await client().from(name).select("*").order(order);
+      if (error) throw error;
+      return data as Row[];
+    },
+    async add(values) {
+      const { data, error } = await client().from(name).insert(values).select().single();
+      if (error) throw error;
+      return data as Row;
+    },
+    async addMany(rows) {
+      const { error } = await client().from(name).insert(sameColumns(rows));
+      if (error) throw error;
+    },
+    async change(id, values) {
+      const { data, error } = await client().from(name).update(values).eq("id", id).select().single();
+      if (error) throw error;
+      return data as Row;
+    },
+    async remove(id) {
+      const { error } = await client().from(name).delete().eq("id", id).select().single();
+      if (error) throw error;
+    },
+    async removeMany(ids) {
+      const { error } = await client().from(name).delete().in("id", ids);
+      if (error) throw error;
+    },
+  };
+}
 
-  async saveNextVisit(date) {
-    // Ask for the row back: a blocked update would otherwise look like a success.
-    const { error } = await client()
-      .from("settings")
-      .update({ next_visit_at: date.toISOString() })
-      .eq("id", true)
-      .select()
-      .single();
-    if (error) throw error;
-  },
+const live: DataSource = {
+  visits: table<Visit>("visits"),
+  bucketList: table<BucketItem>("bucket_list_items"),
+  media: table<Media>("media"),
+  events: table<TripEvent>("events"),
+  pages: table<BookPage>("scrapbook_pages", "position"),
+  pageItems: table<PageItem>("page_items", "z_index"),
+  groups: table<Group>("scrapbook_groups"),
 
   async getCoverPhotoId() {
     const { data, error } = await client().from("settings").select("cover_media_id").maybeSingle();

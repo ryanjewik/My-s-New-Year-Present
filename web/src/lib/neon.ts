@@ -8,5 +8,11 @@ export const neon = url
     createClient(url, { auth: { url: `${location.origin}/neon-auth` } })
   : null;
 
+export async function signOut() {
+  await neon?.auth.signOut();
+  // A full reload, so nothing remembered is left for whoever signs in next
+  location.assign("/");
+}
+
 /** Sample data is for local development only, never a deployed site. */
 export const isDemo = import.meta.env.DEV && !neon;

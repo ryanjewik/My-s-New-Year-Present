@@ -1,16 +1,19 @@
 import { type CSSProperties, useEffect, useState } from "react";
-import { Link } from "react-router";
-import { Clock, useNextVisit, useTimeLeft } from "../pages/Countdown";
+import { Link } from "../Link";
+import { timeLeft } from "../lib/countdown";
+import { nowAndNext } from "../lib/visits";
+import { Clock, useNow, useVisits } from "../pages/Countdown";
 import { Couple } from "../pages/Couple";
+import { Photo } from "../pages/Photo";
 import type { WrappedSlide } from "./types";
+import type { Photos } from "./Wrapped";
 
-/** `photos` maps media IDs to links. */
-export function Slide({ slide, photos }: { slide: WrappedSlide; photos: Record<string, string> }) {
+export function Slide({ slide, photos: { small, large } }: { slide: WrappedSlide; photos: Photos }) {
   const { layout, title, body, data } = slide;
 
   switch (layout) {
     case "intro":
-      return <><Couple /><h1>{title}</h1><p>{body}</p></>;
+      return <Opening slide={slide} small={small} main={large[slide.media_id ?? ""]} />;
 
     case "big_number":
       return <><Count data={data} /><h2>{title}</h2><p>{body}</p></>;
@@ -19,7 +22,7 @@ export function Slide({ slide, photos }: { slide: WrappedSlide; photos: Record<s
       return (
         <>
           <figure className="polaroid taped">
-            <Picture url={photos[slide.media_id ?? ""]} fallback={data.emoji} alt={title ?? ""} />
+            <Picture url={large[slide.media_id ?? ""]} fallback={data.emoji} alt={title ?? ""} />
           </figure>
           <h2>{title}</h2>
           <p>{body}</p>
@@ -33,7 +36,7 @@ export function Slide({ slide, photos }: { slide: WrappedSlide; photos: Record<s
           <div className="collage">
             {data.photos?.map(({ label, media_id }) => (
               <figure key={label} className="polaroid">
-                <Picture url={photos[media_id ?? ""]} alt={label} />
+                <Picture url={large[media_id ?? ""]} alt={label ?? ""} />
                 <figcaption>{label}</figcaption>
               </figure>
             ))}
@@ -84,16 +87,33 @@ export function Slide({ slide, photos }: { slide: WrappedSlide; photos: Record<s
       return <article className="paper letter-page"><h2>{title}</h2><p>{body}</p></article>;
 
     case "finale":
-      return <Finale title={title} body={body} />;
+      return <Finale title={title} body={body} photo={large[slide.media_id ?? ""]} />;
 
     default:
       return <><h2>{title}</h2><p>{body}</p></>;
   }
 }
 
+/** Our photos land on the table one by one, with the two of us on top. */
+function Opening({ slide, small, main }: { slide: WrappedSlide; small: Record<string, string>; main?: string }) {
+  const urls = (slide.data.photos ?? []).map((photo) => small[photo.media_id ?? ""]).filter((url) => url !== undefined);
+  return (
+    <>
+      {urls.map((url, i) => (
+        <img key={url} className={`print print-${i + 1}`} src={url} alt="" style={{ "--i": i } as CSSProperties} />
+      ))}
+      <div className="opening-card" style={{ "--i": urls.length } as CSSProperties}>
+        {main ? <img src={main} alt="The two of us" /> : <Couple />}
+        <h1>{slide.title}</h1>
+        <p>{slide.body}</p>
+      </div>
+    </>
+  );
+}
+
 /** A photo in its own shape, or a placeholder until there is one. */
 function Picture({ url, fallback = "📷", alt }: { url?: string; fallback?: string; alt: string }) {
-  return url ? <img className="photo" src={url} alt={alt} /> : <div className="picture">{fallback}</div>;
+  return url ? <Photo className="photo" src={url} alt={alt} /> : <div className="picture">{fallback}</div>;
 }
 
 /** Counts up from zero, then rests on the exact number. */
@@ -150,12 +170,13 @@ function Tickets({ count }: { count: number }) {
   );
 }
 
-function Finale({ title, body }: Pick<WrappedSlide, "title" | "body">) {
-  const visit = useNextVisit();
-  const left = useTimeLeft(visit.status === "ready" ? visit.value : null);
+function Finale({ title, body, photo }: Pick<WrappedSlide, "title" | "body"> & { photo?: string }) {
+  const now = useNow();
+  const next = nowAndNext(useVisits().rows ?? [], now).upcoming[0];
+  const left = next && timeLeft(new Date(next.starts_at), now);
   return (
     <>
-      <Couple />
+      {photo ? <figure className="polaroid taped"><Picture url={photo} alt="The two of us" /></figure> : <Couple />}
       <h2>{title}</h2>
       {left && <><p>{body}</p><Clock left={left} /></>}
       <Link to="/" className="button">Go home</Link>

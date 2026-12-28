@@ -1,14 +1,47 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import type { DataSource } from "../lib/data";
+import { type Group, dayLabel, groupPhotos, titleOf } from "../lib/media";
+import { showUploads } from "../lib/uploads";
+import { usePhotoUrls } from "../lib/usePhotoUrls";
+import { useRows } from "../lib/useRows";
+import { Album, type Library, Viewer } from "./Album";
+import { Loading } from "./Loading";
+import { MapView } from "./MapView";
 import { Page } from "./Page";
+import { Photo } from "./Photo";
 
-// Placeholder photos until the timeline reads the events and media tables.
-const photos = ["September", "", "October", "", "November", "", "December", ""];
+const mediaTable = (data: DataSource) => data.media;
+const eventsTable = (data: DataSource) => data.events;
+export const useMedia = () => useRows(mediaTable);
+export const useEvents = () => useRows(eventsTable);
 
 export function Timeline() {
+  const library: Library = { media: useMedia(), events: useEvents() };
   const [view, setView] = useState<"branch" | "map">("branch");
+  const [openKey, setOpenKey] = useState<string | null>(null);
+
+  const { rows: media } = library.media;
+  const { rows: events } = library.events;
+  const groups = useMemo(() => (media && events ? groupPhotos(media, events) : null), [media, events]);
+  // Found again by key each time, so the open album shows changes as they're made
+  const open = groups?.find((group) => group.key === openKey) ?? null;
+
   return (
-    <Page title="Timeline" name="timeline" soon>
-      {view === "branch" ? <BranchView /> : <MapView />}
+    <Page title="Timeline" name="timeline">
+      {library.media.failed || library.events.failed ? (
+        <p className="empty">Couldn't load your photos. Refresh to try again.</p>
+      ) : !groups ? (
+        <Loading label="Loading photos" />
+      ) : groups.length === 0 ? (
+        <p className="empty">Nothing here yet. <button className="link" onClick={() => showUploads(true)}>Add your first photos</button></p>
+      ) : view === "branch" ? (
+        <BranchView groups={groups} onOpen={setOpenKey} />
+      ) : (
+        <MapView groups={groups} library={library} onOpen={setOpenKey} />
+      )}
+
+      {groups && view === "branch" && <Hidden library={library} groups={groups} />}
+
       <div className="book-tabs" role="group" aria-label="View">
         <button className="pink" aria-pressed={view === "branch"} onClick={() => setView("branch")}>
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20Q14 13 29 15M12 17Q13 10 18 6M20 15Q22 21 27 25" /></svg>
@@ -19,20 +52,37 @@ export function Timeline() {
           Map
         </button>
       </div>
+
+      {open && groups && <Album key={open.key} group={open} groups={groups} library={library} onClose={() => setOpenKey(null)} />}
     </Page>
   );
 }
 
-function BranchView() {
+/** A way back for photos hidden from the timeline. */
+function Hidden({ library, groups }: { library: Library; groups: Group[] }) {
+  const [open, setOpen] = useState(false);
+  const photos = (library.media.rows ?? []).filter((photo) => photo.kind === "photo" && !photo.on_timeline);
+  if (photos.length === 0) return null;
+  return (
+    <>
+      <button className="link hidden-photos" onClick={() => setOpen(true)}>{photos.length} hidden</button>
+      {open && <Viewer photos={photos} start={0} groups={groups} library={library} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function BranchView({ groups, onOpen }: { groups: Group[]; onOpen: (key: string) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
   const [canScroll, setCanScroll] = useState(false);
+  const urls = usePhotoUrls(groups.flatMap((group) => group.photos.slice(0, 3).map((photo) => photo.id)), "thumb");
 
   const distance = () => scroller.current!.scrollWidth - scroller.current!.clientWidth;
 
   useEffect(() => {
     const observer = new ResizeObserver(() => setCanScroll(distance() > 1));
     observer.observe(scroller.current!);
+    observer.observe(scroller.current!.firstElementChild!);
     return () => observer.disconnect();
   }, []);
 
@@ -51,13 +101,25 @@ function BranchView() {
         aria-label="Photos, oldest first"
         onScroll={() => setProgress(scroller.current!.scrollLeft / (distance() || 1))}
       >
-        <ol style={{ "--count": photos.length } as CSSProperties}>
-          {photos.map((month, i) => (
-            <li key={i} className={i % 2 ? "below" : "above"}>
-              <figure className="polaroid small">
-                <div className="picture empty">photo</div>
-                <figcaption>{month}</figcaption>
-              </figure>
+        <ol style={{ "--count": groups.length } as CSSProperties}>
+          {groups.map((group, i) => (
+            <li key={group.key} className={i % 2 ? "below" : "above"}>
+              <button className="cluster" onClick={() => onOpen(group.key)}>
+                {/* The first photo goes on top, so it's drawn last */}
+                <span className="prints">
+                  {group.photos.length === 0 && <span className="print-frame empty">no photos yet</span>}
+                  {group.photos.slice(0, 3).reverse().map((photo) => (
+                    <span key={photo.id} className="print-frame">
+                      {urls[photo.id] && <Photo src={urls[photo.id]!} alt="" />}
+                    </span>
+                  ))}
+                </span>
+                <strong>{titleOf(group)}</strong>
+                <small>
+                  {group.event ? dayLabel(group.day) : new Date(`${group.day}T12:00`).toLocaleDateString(undefined, { weekday: "long" })}
+                  {group.photos.length > 1 && `, ${group.photos.length} photos`}
+                </small>
+              </button>
             </li>
           ))}
         </ol>
@@ -77,23 +139,5 @@ function BranchView() {
         onChange={(event) => moveTo(Number(event.target.value))}
       />
     </>
-  );
-}
-
-function MapView() {
-  return (
-    <div className="map paper">
-      <svg viewBox="0 0 400 460" role="img" aria-label="A placeholder map with three pins">
-        <path d="M-10 90 Q90 60 150 130 T300 170 T410 120 V-10 H-10Z" fill="#6ce764" opacity=".35" />
-        <path d="M-10 330 Q80 290 170 340 T410 300 V470 H-10Z" fill="#e5e764" opacity=".5" />
-        <path d="M-10 250 Q100 200 180 245 T410 220" fill="none" stroke="#64b5e7" strokeWidth="26" opacity=".6" />
-        <g fill="none" stroke="#fffdf7" strokeWidth="7"><path d="M60-10 Q90 160 50 470" /><path d="M-10 390 Q200 370 410 410" /><path d="M310-10 Q270 220 340 470" /></g>
-        <path d="M84 120 Q200 60 292 196 Q340 300 196 372" fill="none" stroke="#5a2c04" strokeWidth="3.5" strokeDasharray="9 8" />
-        {[[84, 120], [292, 196], [196, 372]].map(([x, y]) => (
-          <path key={x} transform={`translate(${x} ${y})`} d="M0 0C-8-16-20-22-20-36C-20-52-4-54 0-43C4-54 20-52 20-36C20-22 8-16 0 0Z" fill="#e764ae" stroke="#fffdf7" strokeWidth="3" />
-        ))}
-        <g stroke="#33210f" strokeOpacity=".12" strokeWidth="2"><path d="M133 0V460M266 0V460M0 230H400" /></g>
-      </svg>
-    </div>
   );
 }

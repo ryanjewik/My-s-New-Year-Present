@@ -9,9 +9,12 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    worker: { format: "es" },
     server: {
       port: 5173,
       strictPort: true,
+      // Wait for a save to finish. Half-saved files leave the page blank until a restart.
+      watch: { awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 40 } },
       proxy: neon
         ? {
             "/neon-auth": {

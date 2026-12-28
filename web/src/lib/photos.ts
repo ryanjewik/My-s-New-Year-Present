@@ -1,10 +1,10 @@
 import { makeCopies, readDetails } from "./images";
-import { neon } from "./neon";
+import { isDemo, neon } from "./neon";
 
 const filesUrl = import.meta.env.VITE_FILES_URL;
 
 /** False until the AWS side is set up. See the README. */
-export const canStorePhotos = Boolean(neon && filesUrl);
+export const canStorePhotos = Boolean(neon && filesUrl) || isDemo;
 
 type Size = "original" | "display" | "thumb";
 
@@ -24,26 +24,53 @@ const typesByEnding: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif",
 };
 
-async function put(url: string, body: Blob, type: string) {
-  const response = await fetch(url, { method: "PUT", headers: { "Content-Type": type }, body });
-  if (!response.ok) throw new Error(`Upload answered ${response.status}`);
+/** An old-style request, because fetch can't say how much has been sent. */
+function put(url: string, body: Blob, type: string, onSent: (bytes: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    request.setRequestHeader("Content-Type", type);
+    request.upload.onprogress = (event) => onSent(event.loaded);
+    request.onload = () => (request.status < 300 ? resolve() : reject(new Error(`Upload answered ${request.status}`)));
+    request.onerror = () => reject(new Error("Upload lost its connection"));
+    request.send(body);
+  });
+}
+
+let lastCopy: Promise<unknown> = Promise.resolve();
+/** Resizes one photo at a time, even when several are uploading: full-size photos use a lot of memory on a phone. */
+function copiesInTurn(file: File) {
+  const copies = lastCopy.then(() => makeCopies(file));
+  lastCopy = copies.catch(() => {});
+  return copies;
+}
+
+export interface UploadEvents {
+  onPreview: (thumb: Blob) => void;
+  /** 0 to 1 */
+  onProgress: (done: number) => void;
 }
 
 /** Uploads one photo, then records it, so a failed upload never leaves a broken photo behind. */
-export async function addPhoto(file: File) {
+export async function addPhoto(file: File, { onPreview, onProgress }: UploadEvents) {
+  if (import.meta.env.DEV && isDemo) return (await import("./demo")).sampleUpload(file, { onPreview, onProgress });
   const type = file.type || typesByEnding[file.name.split(".").pop()!.toLowerCase()] || "";
   const details = await readDetails(file);
-  const copies = await makeCopies(file);
+  const copies = await copiesInTurn(file);
+  onPreview(copies.thumb);
   const { id, urls } = await askForLinks<{ id: string; urls: Record<Size, string> }>("/uploads", {
     originalType: type,
     smallType: "image/jpeg",
   });
 
-  await Promise.all([
-    put(urls.original, file, type),
-    put(urls.display, copies.display, "image/jpeg"),
-    put(urls.thumb, copies.thumb, "image/jpeg"),
-  ]);
+  const total = file.size + copies.display.size + copies.thumb.size;
+  const sent: Record<Size, number> = { original: 0, display: 0, thumb: 0 };
+  const send = (size: Size, body: Blob, bodyType: string) =>
+    put(urls[size], body, bodyType, (bytes) => {
+      sent[size] = bytes;
+      onProgress(Math.min(1, (sent.original + sent.display + sent.thumb) / total));
+    });
+  await Promise.all([send("original", file, type), send("display", copies.display, "image/jpeg"), send("thumb", copies.thumb, "image/jpeg")]);
 
   const { error } = await neon!.from("media").insert({
     id,
@@ -62,14 +89,17 @@ export async function addPhoto(file: File) {
 
 const cache = new Map<string, { url: string; until: number }>();
 const REUSE_FOR = 50 * 60 * 1000; // links last an hour
+const MOST_AT_ONCE = 200; // the most the Lambda accepts
 
 /** Links for showing photos. IDs that can't be shown are missing from the result. */
 export async function photoUrls(ids: string[], size: Size): Promise<Record<string, string>> {
+  if (import.meta.env.DEV && isDemo) return (await import("./demo")).samplePhotos(ids);
   if (!canStorePhotos) return {};
   const fresh = (id: string) => (cache.get(`${size}/${id}`)?.until ?? 0) > Date.now();
   const missing = [...new Set(ids)].filter((id) => !fresh(id));
-  if (missing.length > 0) {
-    const { urls } = await askForLinks<{ urls: Record<string, string> }>("/downloads", { ids: missing, size });
+  for (let i = 0; i < missing.length; i += MOST_AT_ONCE) {
+    const batch = missing.slice(i, i + MOST_AT_ONCE);
+    const { urls } = await askForLinks<{ urls: Record<string, string> }>("/downloads", { ids: batch, size });
     for (const [id, url] of Object.entries(urls)) cache.set(`${size}/${id}`, { url, until: Date.now() + REUSE_FOR });
   }
   return Object.fromEntries(ids.filter(fresh).map((id) => [id, cache.get(`${size}/${id}`)!.url]));

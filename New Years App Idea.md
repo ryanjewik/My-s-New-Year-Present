@@ -43,12 +43,14 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 - [x] Neon database and both logins
 - [x] Scrapbook look, sakura artwork and falling petals
 - [x] Placeholder screens for everything below, marked "coming soon"
-- [x] Photo uploads: code, Lambda 1 and Terraform
+- [x] Photo uploads: code, Lambda 1 and Terraform. One dialog everywhere, four photos at a time, with progress along the top of every page
 - [x] AWS photo storage, with the 12 Wrapped photos uploaded
 - [ ] Put the site online
-- [ ] Bucket list widget
-- [ ] Timeline
-- [ ] Scrapbook
+- [x] Visit queue: plan several, and the countdown follows the soonest
+- [x] Bucket list and its home screen widget
+- [x] Timeline: photos on the branch by event or day, albums, captions and full-size saving
+- [x] Map: pins from photo locations, and events placed by hand
+- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named, grouped, locked, copied, picked several at a time and swiped away
 - [ ] Sticker maker: Lambda 2
 
 ### Stack
@@ -57,7 +59,8 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 |---|---|
 | Frontend | React + TypeScript (Vite) |
 | Database and logins | Neon (Postgres), with sign-ups turned off |
-| Live scrapbook editing | Neon Realtime (in beta), or checking for changes every few seconds |
+| Live scrapbook editing | Checking for changes every 5 seconds |
+| Map | MapLibre with free OpenFreeMap tiles, in our own colors |
 | Photo and sticker files | Private S3 bucket |
 | Signed upload/download links | A small AWS Lambda (TypeScript) |
 | Background removal | A second Lambda running `rembg` (Python) |
@@ -68,13 +71,15 @@ The browser talks to Neon directly for data. It only calls the Lambdas for file 
 
 The mockup shows the layout, not the final look. The app should feel like a scrapbook, but a minimal one:
 
-- **Materials:** plain cream paper, polaroids and lots of empty space. Tape and tilted pieces are small accents, not on everything.
+- **Materials:** cream graph paper with very faint lines, polaroids and lots of empty space. Tape and tilted pieces are small accents, not on everything.
 - **Sakura:** a detailed branch on the home and login screens. The timeline is one long branch with photos hanging from it.
 - **Falling petals:** home screen only, a few at a time, always behind everything else.
 - **Colors:** cream pages. The home tiles use the mockup's colors: blue Wrapped and add photos, and softer pink, green and yellow for the timeline, scrapbook and bucket list. Inner pages stay mostly white on cream.
 - **Timeline controls:** a blossom that rolls along a twig instead of a scrollbar, and book divider tabs to switch between the branch and the map.
 - **Fonts:** neat handwriting (Mali) for titles, a rounded plain font (Nunito) for everything else, and Caveat for the letter.
-- **Buttons:** everything tappable looks like a button or card. It lifts on hover, squishes when pressed, and its icon moves a little.
+- **Small pieces to reuse:** a tear-off calendar page for dates, cream insets inside white cards, and a strip of tape on dialogs.
+- **Movement:** calm and quick, with no bouncing. Pages slide as they change, the Wrapped card grows into the slideshow, and photos fade in. Coming back to a page never shows it empty.
+- **Buttons:** soft pink and rounded. Everything tappable looks like a button or card. It lifts on hover, squishes when pressed, and its icon moves a little.
 - **On a computer:** the home screen opens into two facing pages.
 - Animations turn off for anyone whose device is set to reduce motion.
 
@@ -85,9 +90,9 @@ Wrapped, the countdown, add photos (+), timeline, scrapbook and the bucket list 
 **Countdown to the next visit**
 
 - **Next visit: Sunday, January 3, 2027 at 2:00 PM CST** (stored as `2027-01-03 14:00-06`).
-- Tapping the countdown opens a date and time picker. Either of us can change it, and the countdown updates from `settings.next_visit_at`.
-- It shows days:hours:minutes:seconds, like the mockup. The time zone is saved with the time, so it's right wherever we each are.
-- When it reaches zero, it shows a "we're together" message and asks for the next visit date.
+- Tapping the countdown lists the planned visits. Either of us can add, change or remove them, and the countdown moves to the soonest one by itself.
+- It shows days, hours, minutes and seconds, in each device's own time zone.
+- During a visit it says "We're together!" until the visit's end, or for a day if no end was set. Then it counts down to the next one.
 
 **Bucket list widget**
 
@@ -111,22 +116,25 @@ First draft of how it picks items (details to flesh out):
 | Table | What it holds |
 |---|---|
 | `profiles` | The two of us: name and color. Having a row here is what grants access. |
-| `settings` | One row: the next visit, which sets the countdown |
+| `settings` | One row: the photo on the Wrapped card |
+| `visits` | Planned visits, with an optional end and title. The countdown follows the soonest. |
 | `events` | Visits, dates and concerts. These are the branches on the timeline. |
 | `media` | Every photo and sticker, with date, location and who added it |
 | `wrapped_slides` | Wrapped slides in order, hidden from her until `unlock_at` |
-| `scrapbook_pages` | Page order, color and background |
+| `scrapbook_pages` | Page order, name, color, background, lock and group |
+| `scrapbook_groups` | Named groups. With a `page_id` they hold layers on that page, without one they hold pages |
 | `page_items` | Each photo, sticker, text box or drawing on a page |
 | `bucket_list_items` | Things we want to do, with importance and an optional target date |
 
 - **Days since we met** is always 118 (September 5, 2026 to January 1, 2027). It's saved in the Wrapped slide, so it stays the same whenever she opens it.
-- **Layers and locks** are `page_items.z_index` and `page_items.is_locked`. To move an item between two others, give it a `z_index` halfway between them.
-- **Page size** is always 1080 x 1920 units, scaled to fit the screen. `x` and `y` are the item's center.
+- **Layers and locks** are `page_items.z_index` and `page_items.is_locked`. To move an item between two others, give it a `z_index` halfway between them. Locking a page or a group locks everything in it.
+- **Page size** is always 1080 x 1440 units, scaled to fit the screen. Phones show one page, computers show two. `x` and `y` are the item's center.
 - **Live editing:** each item is its own row, so we can edit different items at once. If we both change the same item, the last save wins.
 - **`page_items.content`** depends on the type:
   - text: `{ "text", "font", "size", "color", "align" }`
   - drawing: `{ "points", "color", "width" }`
-  - sticker: `{ "outline": true }`
+  - sticker: `{ "art": "heart" }` for the ones that come with the app; cut-outs from photos use `media_id` instead
+  - photo: `{ "frame": "polaroid" }` or `"plain"`
 
 The SQL is in [database/migrations](database/migrations/20261227000000_initial_schema.sql).
 
@@ -262,4 +270,4 @@ Exported from my Android with [SMS Backup & Restore](https://www.synctech.com.au
 ### Still to decide
 
 - Does the text export include my sent messages? If not, which fallback do we use?
-- How many items should the bucket list widget show, and is the scoring right?
+- Is showing 3 bucket list items right, and is the scoring right?

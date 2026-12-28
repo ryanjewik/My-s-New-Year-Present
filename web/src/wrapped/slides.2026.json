@@ -2,9 +2,13 @@
   "year": 2026,
   "author": "Ryan",
   "unlockAt": "2027-01-01T00:00:00-06:00",
-  "cover": "my and ryan.JPG",
+  "cover": "wrapped 1.JPG",
   "slides": [
-    { "layout": "intro", "title": "Our 2026, wrapped", "body": "Tap to start" },
+    { "layout": "intro", "title": "Our 2026, wrapped", "body": "Tap to start", "photo": "wrapped 1.JPG", "photos": [
+      { "file": "wrapped 2.jpg" }, { "file": "wrapped 3.jpg" }, { "file": "wrapped 4.JPG" }, { "file": "wrapped 5.JPG" },
+      { "file": "wrapped 6.jpg" }, { "file": "wrapped 7.JPG" }, { "file": "wrapped 8.JPG" }, { "file": "wrapped 9.JPG" },
+      { "file": "wrapped 10.JPG" }, { "file": "wrapped 11.JPG" }, { "file": "wrapped 12.JPG" }, { "file": "wrapped 13.JPG" }
+    ] },
     { "layout": "big_number", "title": "days since we met", "body": "And I've loved every one of them.", "data": { "number": 118 } },
     { "layout": "photo", "title": "The UT game", "photo": "UT game.JPG", "data": { "emoji": "🏈" } },
     { "layout": "photo", "title": "Beabadoobee", "photo": "beabadoobee.JPG", "body": "live, with you", "data": { "emoji": "🎸" } },
@@ -20,8 +24,9 @@
       { "file": "karaage.JPG", "label": "karaage" }
     ] },
     { "layout": "photos", "title": "and lots of cookies", "photos": [
-      { "file": "cookies.jpg", "label": "batch one" },
-      { "file": "cookies 2.JPG", "label": "batch two" }
+      { "file": "cookies 3.jpg", "label": "batch one" },
+      { "file": "cookies.jpg", "label": "batch two" },
+      { "file": "cookies 2.JPG", "label": "batch three" }
     ] },
     { "layout": "list", "title": "Also this year", "data": { "items": [
       { "value": "14", "label": "interviews" },
@@ -36,6 +41,6 @@
       { "label": "rawr", "me": 72, "you": 18 },
       { "label": "mwah", "me": 6, "you": 31 }
     ] } },
-    { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in" }
+    { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in", "photo": "wrapped 1.JPG" }
   ]
 }
