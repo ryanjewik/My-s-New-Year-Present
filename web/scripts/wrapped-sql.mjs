@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const file = new URL("../src/wrapped/slides.2026.json", import.meta.url);
 const { year, author, unlockAt, cover, slides } = JSON.parse(readFileSync(file, "utf8"));
 
-const text = (value) => (value == null ? "null" : `'${String(value).replaceAll("'", "''")}'`);
+const text = (value) => (value == null ? "null::text" : `'${String(value).replaceAll("'", "''")}'`);
 
 // Photos are matched by the file name they were uploaded with.
 const mediaId = (file) =>
@@ -32,17 +32,24 @@ const rows = slides.map((slide, index) =>
   ].join(", ")})`,
 );
 
-const sql = `-- Replaces every ${year} Wrapped slide. Safe to run again after editing the JSON.
+const sql = `-- Updates the ${year} Wrapped slides to match the JSON. Safe to run again after editing it.
 do $wrapped$
 declare
   author_id uuid;
 begin
   select id into strict author_id from public.profiles where display_name = ${text(author)};
-  delete from public.wrapped_slides where year = ${year};
-  insert into public.wrapped_slides
-    (year, position, layout, title, body, data, media_id, unlock_at, created_by)
-  values
-${rows.join(",\n")};
+  -- Only slides past the new end
+  delete from public.wrapped_slides where year = ${year} and position > ${slides.length};
+  merge into public.wrapped_slides as old
+  using (values
+${rows.join(",\n")}
+  ) as new (year, position, layout, title, body, data, media_id, unlock_at, created_by)
+  on old.year = new.year and old.position = new.position
+  when matched then update set
+    layout = new.layout, title = new.title, body = new.body, data = new.data,
+    media_id = new.media_id, unlock_at = new.unlock_at, created_by = new.created_by
+  when not matched then insert (year, position, layout, title, body, data, media_id, unlock_at, created_by)
+    values (new.year, new.position, new.layout, new.title, new.body, new.data, new.media_id, new.unlock_at, new.created_by);
 
   -- The photo on the home screen's Wrapped card
   update public.settings set cover_media_id = ${mediaId(cover)};

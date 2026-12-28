@@ -5,6 +5,7 @@ import { nowAndNext } from "../lib/visits";
 import { Clock, useNow, useVisits } from "../pages/Countdown";
 import { Couple } from "../pages/Couple";
 import { Photo } from "../pages/Photo";
+import { Tape } from "./Tape";
 import type { WrappedSlide } from "./types";
 import type { Photos } from "./Wrapped";
 
@@ -21,7 +22,8 @@ export function Slide({ slide, photos: { small, large } }: { slide: WrappedSlide
     case "photo":
       return (
         <>
-          <figure className="polaroid taped">
+          <figure className={`polaroid ${slide.position % 2 ? "lean-left" : "lean-right"}`}>
+            <Tape look={data.tape} turn={slide.position} />
             <Picture url={large[slide.media_id ?? ""]} fallback={data.emoji} alt={title ?? ""} />
           </figure>
           <h2>{title}</h2>
@@ -34,8 +36,9 @@ export function Slide({ slide, photos: { small, large } }: { slide: WrappedSlide
         <>
           <h2>{title}</h2>
           <div className="collage">
-            {data.photos?.map(({ label, media_id }) => (
+            {data.photos?.map(({ label, media_id }, i) => (
               <figure key={label} className="polaroid">
+                <Tape turn={slide.position + i} />
                 <Picture url={large[media_id ?? ""]} alt={label ?? ""} />
                 <figcaption>{label}</figcaption>
               </figure>
@@ -87,7 +90,7 @@ export function Slide({ slide, photos: { small, large } }: { slide: WrappedSlide
       return <article className="paper letter-page"><h2>{title}</h2><p>{body}</p></article>;
 
     case "finale":
-      return <Finale title={title} body={body} photo={large[slide.media_id ?? ""]} />;
+      return <Finale title={title} body={body} tape={data.tape} photo={large[slide.media_id ?? ""]} />;
 
     default:
       return <><h2>{title}</h2><p>{body}</p></>;
@@ -170,13 +173,13 @@ function Tickets({ count }: { count: number }) {
   );
 }
 
-function Finale({ title, body, photo }: Pick<WrappedSlide, "title" | "body"> & { photo?: string }) {
+function Finale({ title, body, tape, photo }: Pick<WrappedSlide, "title" | "body"> & { tape?: string; photo?: string }) {
   const now = useNow();
   const next = nowAndNext(useVisits().rows ?? [], now).upcoming[0];
   const left = next && timeLeft(new Date(next.starts_at), now);
   return (
     <>
-      {photo ? <figure className="polaroid taped"><Picture url={photo} alt="The two of us" /></figure> : <Couple />}
+      {photo ? <figure className="polaroid lean-left"><Tape look={tape} /><Picture url={photo} alt="The two of us" /></figure> : <Couple />}
       <h2>{title}</h2>
       {left && <><p>{body}</p><Clock left={left} /></>}
       <Link to="/" className="button">Go home</Link>

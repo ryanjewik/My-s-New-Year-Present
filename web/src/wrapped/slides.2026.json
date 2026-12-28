@@ -10,28 +10,26 @@
       { "file": "wrapped 10.JPG" }, { "file": "wrapped 11.JPG" }, { "file": "wrapped 12.JPG" }, { "file": "wrapped 13.JPG" }
     ] },
     { "layout": "big_number", "title": "days since we met", "body": "And I've loved every one of them.", "data": { "number": 118 } },
-    { "layout": "photo", "title": "The UT game", "photo": "UT game.JPG", "data": { "emoji": "🏈" } },
-    { "layout": "photo", "title": "Beabadoobee", "photo": "beabadoobee.JPG", "body": "live, with you", "data": { "emoji": "🎸" } },
-    { "layout": "photo", "title": "Zilker Cave", "photo": "zilker cave.jpg", "data": { "emoji": "🔦" } },
-    { "layout": "photo", "title": "Line dancing", "photo": "line dancing.jpg", "data": { "emoji": "🤠" } },
-    { "layout": "photo", "title": "Stargazing", "photo": "stargazing.JPG", "data": { "emoji": "🌌" } },
+    { "layout": "photo", "title": "The UT game", "photo": "UT game.JPG", "body": "Hook 'em!", "data": { "emoji": "🏈", "tape": "corners kraft" } },
+    { "layout": "photo", "title": "Beabadoobee", "photo": "beabadoobee.JPG", "body": "live, with you", "data": { "emoji": "🎸", "tape": "slant lilac dots" } },
+    { "layout": "photo", "title": "Zilker Cave", "photo": "zilker cave.jpg", "body": "The hidden cave you always wanted to go to. We made it!", "data": { "emoji": "🔦", "tape": "opposite green stripes" } },
+    { "layout": "photo", "title": "Line dancing", "photo": "line dancing.jpg", "body": "Where you taught me how to two-step!", "data": { "emoji": "🤠", "tape": "top corners blue gingham" } },
+    { "layout": "photo", "title": "Stargazing", "photo": "stargazing.JPG", "body": "Not pictured: the stars.", "data": { "emoji": "🌌", "tape": "cross pink" } },
     { "layout": "road", "title": "miles driven to see my love bug", "body": "That's roughly Los Angeles to New York.", "data": { "number": 2600, "suffix": "+", "from": "Los Angeles", "to": "New York" } },
-    { "layout": "tickets", "title": "movies together", "body": "We'll finish that last one someday.", "data": { "number": 6.5 } },
-    { "layout": "photos", "title": "4 homecooked meals", "photos": [
+    { "layout": "tickets", "title": "movies together", "body": "We still have to finish Ratatouille.", "data": { "number": 6.5 } },
+    { "layout": "photos", "title": "4 homecooked meals", "body": "Chef's kiss 😘", "photos": [
       { "file": "lemon pasta.jpg", "label": "lemon pasta" },
       { "file": "steak frites.jpg", "label": "steak frites" },
       { "file": "carbonara.jpg", "label": "carbonara" },
       { "file": "karaage.JPG", "label": "karaage" }
     ] },
-    { "layout": "photos", "title": "and lots of cookies", "photos": [
+    { "layout": "photos", "title": "and lots of cookies", "body": "Batch four when?", "photos": [
       { "file": "cookies 3.jpg", "label": "batch one" },
       { "file": "cookies.jpg", "label": "batch two" },
       { "file": "cookies 2.JPG", "label": "batch three" }
     ] },
-    { "layout": "list", "title": "Also this year", "data": { "items": [
-      { "value": "14", "label": "interviews" },
-      { "value": "3", "label": "of your friends met" }
-    ] } },
+    { "layout": "photo", "title": "14 interviews", "photo": "mcgovern.jpg", "body": "So proud of you!", "data": { "emoji": "🎓", "tape": "sides blue stripes" } },
+    { "layout": "photo", "title": "3 of your friends met", "photo": "friends.JPG", "body": "I hope I passed!", "data": { "emoji": "🧡", "tape": "corner yellow dots" } },
     { "layout": "versus", "title": "76 games of Wordle", "body": "Lowest score wins, so you're ahead... for now.", "data": { "versus": [
       { "label": "total score", "me": 315, "you": 306 }
     ] } },
@@ -41,6 +39,6 @@
       { "label": "rawr", "me": 72, "you": 18 },
       { "label": "mwah", "me": 6, "you": 31 }
     ] } },
-    { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in", "photo": "wrapped 1.JPG" }
+    { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in", "photo": "wrapped 1.JPG", "data": { "tape": "corners pink dots" } }
   ]
 }

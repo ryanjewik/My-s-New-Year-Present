@@ -22,6 +22,12 @@ Open http://localhost:5173. Without a `web/.env.local` file it uses sample data 
 
 Edit `web/src/wrapped/slides.2026.json`. The running app updates as you save.
 
+Each photo slide can say how it's taped down: `"tape": "corners blue stripes"` in its `data` is a style, a color and an optional pattern.
+
+- **Styles:** `top`, `slant`, `corner`, `corners`, `top corners`, `opposite`, `sides`, `cross`
+- **Colors:** `pink`, `blue`, `yellow`, `green`, `lilac`, `kraft`
+- **Patterns:** `stripes`, `dots`, `gingham`
+
 To add the letter, put this before the last slide. Use `\n` for a new line:
 
 ```json
@@ -34,7 +40,7 @@ The database is a Neon project. Its tables, access rules and logins are already 
 
 1. **Create both logins.** In the Neon Console, switch sign-ups on for email and password. In `web`, run `npm run add-person` once for each of you, then switch sign-ups off again. No emails are sent, so it won't give away the surprise.
 2. **Say who's who.** Put both emails into `database/setup.sql` and run it in Neon's **SQL Editor**. Don't commit the emails.
-3. **Load the Wrapped slides.** In `web`, run `npm run wrapped:sql`, then paste `private/wrapped.sql` into the SQL Editor and run it. Do this again whenever you change the slides. It replaces the old ones.
+3. **Load the Wrapped slides.** In `web`, run `npm run wrapped:sql`, then paste `private/wrapped.sql` into the SQL Editor and run it. Do this again whenever you change the slides.
 4. **Switch from sample data.** Copy `web/.env.example` to `web/.env.local`, restart `npm run dev` and sign in.
 
 ## Connect photo storage

@@ -15,6 +15,8 @@ export interface SlideData {
   prefix?: string;
   suffix?: string;
   emoji?: string;
+  /** How the photo is taped down, like "corners blue stripes". See Tape.tsx. */
+  tape?: string;
   from?: string;
   to?: string;
   photos?: { label: string | null; media_id: string | null }[];
