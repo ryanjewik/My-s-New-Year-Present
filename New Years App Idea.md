@@ -31,3 +31,232 @@ tags: [her, tech, project]
 
 
 How can I implement analytics / ML / AI in this? Search / Facial Recognition
+
+---
+
+## Technical Plan
+
+### Progress
+
+- [x] Login, home screen and editable countdown
+- [x] Wrapped slideshow (photos and the letter still to add)
+- [x] Scrapbook look, sakura artwork and falling petals
+- [x] Placeholder screens for everything below, marked "coming soon"
+- [ ] Photo uploads: S3 and Lambda 1
+- [ ] Put the site online
+- [ ] Bucket list widget
+- [ ] Timeline
+- [ ] Scrapbook
+- [ ] Sticker maker: Lambda 2
+
+### Stack
+
+| Part | Choice |
+|---|---|
+| Frontend | React + TypeScript (Vite) |
+| Database, login, live updates | Supabase |
+| Photo and sticker files | Private S3 bucket |
+| Signed upload/download links | A small AWS Lambda (TypeScript) |
+| Background removal | A second Lambda running `rembg` (Python) |
+
+The browser talks to Supabase directly for data. It only calls the Lambdas for file links and for making stickers.
+
+### Look and feel
+
+The mockup shows the layout, not the final look. The app should feel like a scrapbook, but a minimal one:
+
+- **Materials:** plain cream paper, polaroids and lots of empty space. Tape and tilted pieces are small accents, not on everything.
+- **Sakura:** a detailed branch on the home and login screens. The timeline is one long branch with photos hanging from it.
+- **Falling petals:** home screen only, a few at a time, always behind everything else.
+- **Colors:** cream pages. The home tiles use the mockup's colors: blue Wrapped and add photos, and softer pink, green and yellow for the timeline, scrapbook and bucket list. Inner pages stay mostly white on cream.
+- **Timeline controls:** a blossom that rolls along a twig instead of a scrollbar, and book divider tabs to switch between the branch and the map.
+- **Fonts:** neat handwriting (Mali) for titles, a rounded plain font (Nunito) for everything else, and Caveat for the letter.
+- **Buttons:** everything tappable looks like a button or card. It lifts on hover, squishes when pressed, and its icon moves a little.
+- **On a computer:** the home screen opens into two facing pages.
+- Animations turn off for anyone whose device is set to reduce motion.
+
+### Home screen
+
+Wrapped, the countdown, add photos (+), timeline, scrapbook and the bucket list widget.
+
+**Countdown to the next visit**
+
+- **Next visit: Sunday, January 3, 2027 at 2:00 PM CST** (stored as `2027-01-03 14:00-06`).
+- Tapping the countdown opens a date and time picker. Either of us can change it, and the countdown updates from `settings.next_visit_at`.
+- It shows days:hours:minutes:seconds, like the mockup. The time zone is saved with the time, so it's right wherever we each are.
+- When it reaches zero, it shows a "we're together" message and asks for the next visit date.
+
+**Bucket list widget**
+
+A widget instead of an icon. It shows the few items that matter most right now, and we can check them off there. Tapping it opens the full list.
+
+First draft of how it picks items (details to flesh out):
+
+1. Leave out anything already done.
+2. Give each item a score: importance (1 to 3) plus how soon it is.
+3. Show the top 3. Break ties by the nearest target date, then the oldest item.
+
+| Target date | Points for how soon |
+|---|---|
+| Within 7 days, or overdue | 3 |
+| Within 30 days | 2 |
+| Within 90 days | 1 |
+| Later, or no date | 0 |
+
+### Database schema
+
+| Table | What it holds |
+|---|---|
+| `profiles` | The two of us: name and color. Having a row here is what grants access. |
+| `settings` | One row: the next visit, which sets the countdown |
+| `events` | Visits, dates and concerts. These are the branches on the timeline. |
+| `media` | Every photo and sticker, with date, location and who added it |
+| `wrapped_slides` | Wrapped slides in order, hidden from her until `unlock_at` |
+| `scrapbook_pages` | Page order, color and background |
+| `page_items` | Each photo, sticker, text box or drawing on a page |
+| `bucket_list_items` | Things we want to do, with importance and an optional target date |
+
+- **Days since we met** is always 118 (September 5, 2026 to January 1, 2027). It's saved in the Wrapped slide, so it stays the same whenever she opens it.
+- **Layers and locks** are `page_items.z_index` and `page_items.is_locked`. To move an item between two others, give it a `z_index` halfway between them.
+- **Page size** is always 1080 x 1920 units, scaled to fit the screen. `x` and `y` are the item's center.
+- **Live editing:** each item is its own row, so we can edit different items at once. If we both change the same item, the last save wins.
+- **`page_items.content`** depends on the type:
+  - text: `{ "text", "font", "size", "color", "align" }`
+  - drawing: `{ "points", "color", "width" }`
+  - sticker: `{ "outline": true }`
+
+The SQL is in [supabase/migrations](supabase/migrations/20261227000000_initial_schema.sql).
+
+**Setup:** follow "Connect Supabase" in the [README](README.md).
+
+**Surprise warning:** `unlock_at` only hides Wrapped slides. Once she can log in, she can see any uploaded photos, events and scrapbook pages, so give her the login at the reveal.
+
+### S3
+
+One private bucket, with "Block all public access" on:
+
+| File | Photos | Stickers |
+|---|---|---|
+| `media/{id}/original` | Untouched upload, for download | Full-size transparent PNG |
+| `media/{id}/display` | JPEG, about 2048px | Not needed |
+| `media/{id}/thumb` | JPEG, about 400px | PNG, about 400px |
+
+- The browser makes the smaller versions. Read the date and location from the original **before** resizing, because resizing removes them.
+- She has an iPhone, so test uploads and sticker making in Safari on an iPhone before the reveal.
+- iPhone HEIC photos need converting for the display and thumbnail versions, since most browsers other than Safari can't show them.
+- Turn on versioning, so an accidental overwrite or delete can be undone.
+- Allow `GET` and `PUT` in the CORS settings, only from the site's address and `localhost`.
+
+### Lambda 1: file links
+
+A TypeScript function with a function URL. S3 access comes from its IAM role, so no AWS keys go in the React app.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /uploads` | Creates a new media ID and returns short-lived upload links |
+| `POST /downloads` | Takes a list of media IDs and returns links that last about an hour |
+
+- **Security:** the function URL is public, so every request must include the Supabase login token. The Lambda verifies it, then uses that same token to query Supabase, so the access rules above also apply to files.
+- **Uploading:** get links from the Lambda, upload the files to S3, then insert the `media` row. If an upload fails, no broken photo appears in the app.
+- **Downloading:** request links for a whole screen of photos at once, and reuse them until they expire.
+
+### Lambda 2: background removal
+
+This runs on AWS rather than in the browser because a [reported iOS 26 memory problem](https://github.com/microsoft/onnxruntime/issues/26827) could crash the page on her iPhone.
+
+1. She taps "Make sticker" on a photo that's already uploaded.
+2. React sends the photo's media ID to the Lambda and shows a loading state.
+3. The Lambda checks the login token, then uses it to confirm she can see that photo.
+4. It reads the `display` version from S3 (always a JPEG, so HEIC isn't a problem here).
+5. It removes the background, trims the empty edges and makes a thumbnail.
+6. It saves both PNGs to S3 and inserts the `media` row, with `kind = 'sticker'` and `source_media_id` set to the photo.
+
+Because the Lambda saves the sticker itself, it still appears in the sticker drawer if her phone locks or loses connection partway through.
+
+The Python part that makes the sticker:
+
+```python
+from io import BytesIO
+
+from PIL import Image
+from rembg import new_session, remove
+
+# Loaded once, then reused while the Lambda stays warm
+session = new_session("isnet-general-use")
+
+
+def to_png(image: Image.Image) -> bytes:
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def make_sticker(photo: bytes) -> tuple[bytes, bytes]:
+    """Return the trimmed sticker and its thumbnail as PNGs."""
+    image = Image.open(BytesIO(photo)).convert("RGB")
+    sticker = remove(image, session=session)
+
+    # Ignore nearly invisible pixels when finding the edges
+    solid = sticker.getchannel("A").point(lambda alpha: 255 if alpha > 10 else 0)
+    box = solid.getbbox()
+    if box is None:
+        raise ValueError("Couldn't find anything to cut out")
+
+    sticker = sticker.crop(box)
+    thumb = sticker.copy()
+    thumb.thumbnail((400, 400))
+    return to_png(sticker), to_png(thumb)
+```
+
+What React calls:
+
+```ts
+export async function makeSticker(photoId: string, accessToken: string): Promise<string> {
+  const response = await fetch(import.meta.env.VITE_STICKER_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ mediaId: photoId }),
+  });
+  if (!response.ok) throw new Error("Couldn't make the sticker. Try again.");
+
+  const { stickerId } = (await response.json()) as { stickerId: string };
+  return stickerId;
+}
+```
+
+**Setup**
+
+- **Container image:** Python, `rembg` and the model file all go inside it, so nothing downloads at run time. Set `U2NET_HOME` to the model's folder.
+- **Memory:** 4 GB. If a new AWS account caps Lambda at about 3 GB, use the lighter `u2net` model or ask AWS to raise the limit.
+- **Timeout:** 2 minutes. Use a function URL, because API Gateway cuts requests off at about 30 seconds by default.
+- **Permissions:** read and write `media/*` in the photo bucket, and nothing else.
+- **First sticker after a break will be slow** while the Lambda starts. Show a message such as "Warming up the scissors...".
+- **Cost:** about $0 at our usage. Set an AWS budget alert anyway.
+
+The white outline is drawn by the scrapbook, not saved in the image, so it can be switched on and off.
+
+### Counting texts for Wrapped
+
+Exported from my Android with [SMS Backup & Restore](https://www.synctech.com.au/), which saves texts as an XML file. My phone has both sides of the conversation, so nothing is needed from her iPhone. A script on my computer counts the words, and only the totals go into the app.
+
+| Word | Pattern (ignores upper/lower case) | Also catches |
+|---|---|---|
+| mwah | `m+w+a+h+` | mwahhh, mmwah, mwahmwah |
+| rawr | `\br+a+w+r+\b` | rawrrr, raaawr |
+| rah | `\br+a+h+s*\b` | raahhh, rahhhhs |
+
+- **My sent texts may be missing.** We mostly text over RCS and sometimes SMS. A Google Messages bug from around May/June 2026 [stops sent RCS chat messages from reaching backup apps](https://www.synctech.com.au/?p=2295). That covers our whole relationship, so check the export for sent messages first. Normal SMS and MMS are fine.
+- **If they are missing:** try counting from Google Messages on the web, where sent messages still show, or only show her totals.
+- **Encrypted RCS chats** are skipped unless the backup app is [temporarily set as the default SMS app](https://www.synctech.com.au/?p=2300).
+- **Skip reactions** that arrive as texts, such as `Loved "mwah"`, or they get counted twice.
+- Count every use, not every message, and split the totals by who sent it.
+- Keep the export file out of this repo, since it contains private messages.
+
+### Still to decide
+
+- Does the text export include my sent messages? If not, which fallback do we use?
+- How many items should the bucket list widget show, and is the scoring right?
+- Will the free Supabase plan's pause after a week without use be a problem?

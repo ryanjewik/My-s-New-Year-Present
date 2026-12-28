@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+*.tsbuildinfo
+
+# Private exports: text messages and original photos stay off GitHub
+/private/
+sms-*.xml
+calls-*.xml
+
+.claude/settings.local.json

@@ -1,0 +1,24 @@
+{
+  "year": 2026,
+  "author": "Ryan",
+  "unlockAt": "2027-01-01T00:00:00-06:00",
+  "slides": [
+    { "layout": "intro", "title": "Our 2026, wrapped", "body": "Tap to start" },
+    { "layout": "big_number", "title": "days since we met", "body": "And I've loved every one of them.", "data": { "number": 118 } },
+    { "layout": "photo", "title": "The UT game", "data": { "emoji": "🏈" } },
+    { "layout": "photo", "title": "Beabadoobee", "body": "live, with you", "data": { "emoji": "🎸" } },
+    { "layout": "photo", "title": "Zilker Cave", "data": { "emoji": "🔦" } },
+    { "layout": "photo", "title": "Line dancing", "data": { "emoji": "🤠" } },
+    { "layout": "photo", "title": "Stargazing", "data": { "emoji": "🌌" } },
+    { "layout": "road", "title": "miles driven to see my love bug", "body": "That's roughly Los Angeles to New York.", "data": { "number": 2600, "suffix": "+", "from": "Los Angeles", "to": "New York" } },
+    { "layout": "tickets", "title": "movies together", "body": "We'll finish that last one someday.", "data": { "number": 6.5 } },
+    { "layout": "list", "title": "Also this year", "data": { "items": [
+      { "value": "4", "label": "homecooked meals" },
+      { "value": "∞", "label": "cookies" },
+      { "value": "14", "label": "interviews" },
+      { "value": "3", "label": "of your friends met" }
+    ] } },
+    { "layout": "big_number", "title": "rahhhhs", "body": "and just as many mwahs", "data": { "number": 1000000 } },
+    { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in" }
+  ]
+}
