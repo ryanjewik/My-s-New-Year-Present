@@ -1,7 +1,6 @@
-import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { isDemo, supabase } from "./lib/supabase";
+import { isDemo, neon } from "./lib/neon";
 import { AddPhotos } from "./pages/AddPhotos";
 import { BucketList } from "./pages/BucketList";
 import { Home } from "./pages/Home";
@@ -11,24 +10,30 @@ import { Timeline } from "./pages/Timeline";
 import { Wrapped } from "./wrapped/Wrapped";
 
 export function App() {
-  // undefined = still checking, null = signed out
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // undefined = still checking
+  const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
-    if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    neon?.auth.getSession().then(
+      ({ data }) => setSignedIn(data.session !== null),
+      () => setSignedIn(false),
+    );
   }, []);
 
-  if (!supabase && !isDemo) {
+  async function signOut() {
+    await neon?.auth.signOut();
+    setSignedIn(false);
+  }
+
+  if (!neon && !isDemo) {
     return <p className="notice">This site isn't connected to its database yet.</p>;
   }
-  if (supabase && session === undefined) return <p className="notice">One second...</p>;
-  if (supabase && !session) return <Login />;
+  if (neon && signedIn === undefined) return <p className="notice">One second...</p>;
+  if (neon && !signedIn) return <Login onSignedIn={() => setSignedIn(true)} />;
 
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<Home onSignOut={signOut} />} />
       <Route path="/wrapped" element={<Wrapped />} />
       <Route path="/add" element={<AddPhotos />} />
       <Route path="/timeline" element={<Timeline />} />

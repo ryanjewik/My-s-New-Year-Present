@@ -9,14 +9,15 @@ export const demo: DataSource = {
   saveNextVisit: async (date) => {
     nextVisit = date;
   },
+  getCoverPhotoId: async () => null,
   getWrappedSlides: async () =>
-    (wrapped.slides as Partial<WrappedSlide>[]).map((slide, index) => ({
+    (wrapped.slides as (Partial<WrappedSlide> & { photos?: { label: string }[] })[]).map((slide, index) => ({
       position: index + 1,
       layout: slide.layout!,
       title: slide.title ?? null,
       body: slide.body ?? null,
-      data: slide.data ?? {},
-      media_id: slide.media_id ?? null,
+      data: { ...slide.data, photos: slide.photos?.map(({ label }) => ({ label, media_id: null })) },
+      media_id: null,
       unlock_at: wrapped.unlockAt,
     })),
 };

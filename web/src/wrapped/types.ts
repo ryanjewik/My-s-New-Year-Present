@@ -2,9 +2,11 @@ export type Layout =
   | "intro"
   | "big_number"
   | "photo"
+  | "photos"
   | "road"
   | "tickets"
   | "list"
+  | "versus"
   | "letter"
   | "finale";
 
@@ -15,7 +17,10 @@ export interface SlideData {
   emoji?: string;
   from?: string;
   to?: string;
+  photos?: { label: string; media_id: string | null }[];
   items?: { value: string; label: string }[];
+  /** Said from the author's side, so "you" is the person watching. */
+  versus?: { label: string; me: number; you: number }[];
 }
 
 export interface WrappedSlide {

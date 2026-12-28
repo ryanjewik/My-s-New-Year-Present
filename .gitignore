@@ -10,3 +10,10 @@ sms-*.xml
 calls-*.xml
 
 .claude/settings.local.json
+
+# Terraform: state files can hold private values
+.terraform/
+.build/
+*.tfstate
+*.tfstate.*
+*.tfvars

@@ -14,7 +14,7 @@ export function Scrapbook() {
   const [picked, setPicked] = useState<string | null>(null);
 
   return (
-    <Page title="Scrapbook" name="scrapbook">
+    <Page title="Scrapbook" name="scrapbook" soon>
       <div className="album-page paper">
         <figure className="polaroid small one"><div className="picture empty">photo</div><figcaption>us!</figcaption></figure>
         <p className="scrap">write something here</p>

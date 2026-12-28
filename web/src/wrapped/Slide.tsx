@@ -4,7 +4,8 @@ import { Clock, useNextVisit, useTimeLeft } from "../pages/Countdown";
 import { Couple } from "../pages/Couple";
 import type { WrappedSlide } from "./types";
 
-export function Slide({ slide }: { slide: WrappedSlide }) {
+/** `photos` maps media IDs to links. */
+export function Slide({ slide, photos }: { slide: WrappedSlide; photos: Record<string, string> }) {
   const { layout, title, body, data } = slide;
 
   switch (layout) {
@@ -17,9 +18,26 @@ export function Slide({ slide }: { slide: WrappedSlide }) {
     case "photo":
       return (
         <>
-          {/* Shows an emoji until photo uploads are built and the slide has a picture. */}
-          <figure className="polaroid taped"><div className="picture">{data.emoji ?? "📷"}</div></figure>
+          <figure className="polaroid taped">
+            <Picture url={photos[slide.media_id ?? ""]} fallback={data.emoji} alt={title ?? ""} />
+          </figure>
           <h2>{title}</h2>
+          <p>{body}</p>
+        </>
+      );
+
+    case "photos":
+      return (
+        <>
+          <h2>{title}</h2>
+          <div className="collage">
+            {data.photos?.map(({ label, media_id }) => (
+              <figure key={label} className="polaroid">
+                <Picture url={photos[media_id ?? ""]} alt={label} />
+                <figcaption>{label}</figcaption>
+              </figure>
+            ))}
+          </div>
           <p>{body}</p>
         </>
       );
@@ -44,6 +62,24 @@ export function Slide({ slide }: { slide: WrappedSlide }) {
         </>
       );
 
+    case "versus":
+      return (
+        <>
+          <h2>{title}</h2>
+          <dl className="versus paper taped">
+            {data.versus?.map(({ label, me, you }, i) => (
+              <div key={label} style={{ "--me": me, "--you": you, "--delay": `${300 + i * 250}ms` } as CSSProperties}>
+                <dt>{label}</dt>
+                <dd><small>me</small> {me}</dd>
+                <dd><small>you</small> {you}</dd>
+                <span className="split" aria-hidden="true"><i /><i /></span>
+              </div>
+            ))}
+          </dl>
+          <p>{body}</p>
+        </>
+      );
+
     case "letter":
       return <article className="paper letter-page"><h2>{title}</h2><p>{body}</p></article>;
 
@@ -53,6 +89,11 @@ export function Slide({ slide }: { slide: WrappedSlide }) {
     default:
       return <><h2>{title}</h2><p>{body}</p></>;
   }
+}
+
+/** A photo in its own shape, or a placeholder until there is one. */
+function Picture({ url, fallback = "📷", alt }: { url?: string; fallback?: string; alt: string }) {
+  return url ? <img className="photo" src={url} alt={alt} /> : <div className="picture">{fallback}</div>;
 }
 
 /** Counts up from zero, then rests on the exact number. */

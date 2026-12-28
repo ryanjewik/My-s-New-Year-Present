@@ -7,7 +7,7 @@ const photos = ["September", "", "October", "", "November", "", "December", ""];
 export function Timeline() {
   const [view, setView] = useState<"branch" | "map">("branch");
   return (
-    <Page title="Timeline" name="timeline">
+    <Page title="Timeline" name="timeline" soon>
       {view === "branch" ? <BranchView /> : <MapView />}
       <div className="book-tabs" role="group" aria-label="View">
         <button className="pink" aria-pressed={view === "branch"} onClick={() => setView("branch")}>

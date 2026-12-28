@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getData } from "../lib/data";
+import { photoUrls } from "../lib/photos";
 import { useLoad } from "../lib/useLoad";
 import { Slide } from "./Slide";
 import type { WrappedSlide } from "./types";
@@ -23,7 +24,24 @@ export function Wrapped() {
 
 const colors = ["blue", "pink", "yellow", "green"];
 
+/** Fetches every photo up front, so slides don't pop in half empty. */
+function usePhotos(slides: WrappedSlide[]) {
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const ids = slides
+      .flatMap((slide) => [slide.media_id, ...(slide.data.photos ?? []).map((photo) => photo.media_id)])
+      .filter((id) => id !== null);
+    if (ids.length === 0) return;
+    photoUrls(ids, "display").then((urls) => {
+      for (const url of Object.values(urls)) new Image().src = url;
+      setPhotos(urls);
+    }, console.error);
+  }, [slides]);
+  return photos;
+}
+
 function Player({ slides }: { slides: WrappedSlide[] }) {
+  const photos = usePhotos(slides);
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
   const back = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
@@ -50,8 +68,8 @@ function Player({ slides }: { slides: WrappedSlide[] }) {
       {isPreview && <small className="preview">Preview: still locked for everyone else</small>}
 
       {/* The letter sits above the tap zones so it can scroll; tapping it still moves on. */}
-      <section key={slide.position} className={`slide ${slide.layout}`} aria-live="polite" onClick={next}>
-        <Slide slide={slide} />
+      <section key={slide.position} className={`slide slide-${slide.layout}`} aria-live="polite" onClick={next}>
+        <Slide slide={slide} photos={photos} />
       </section>
 
       <button className="tap back" onClick={back} disabled={index === 0} aria-label="Previous" />

@@ -1,11 +1,22 @@
-// Turns src/wrapped/slides.2026.json into SQL to paste into Supabase.
+// Turns src/wrapped/slides.2026.json into SQL to paste into Neon.
 // Usage: npm run wrapped:sql  (writes private/wrapped.sql, which git ignores)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const file = new URL("../src/wrapped/slides.2026.json", import.meta.url);
-const { year, author, unlockAt, slides } = JSON.parse(readFileSync(file, "utf8"));
+const { year, author, unlockAt, cover, slides } = JSON.parse(readFileSync(file, "utf8"));
 
 const text = (value) => (value == null ? "null" : `'${String(value).replaceAll("'", "''")}'`);
+
+// Photos are matched by the file name they were uploaded with.
+const mediaId = (file) =>
+  `(select id from public.media where original_filename = ${text(file)} order by created_at desc limit 1)`;
+
+function data(slide) {
+  const json = `${text(JSON.stringify(slide.data ?? {}))}::jsonb`;
+  if (!slide.photos) return json;
+  const photos = slide.photos.map(({ file, label }) => `jsonb_build_object('label', ${text(label)}, 'media_id', ${mediaId(file)})`);
+  return `${json} || jsonb_build_object('photos', jsonb_build_array(${photos.join(", ")}))`;
+}
 
 const rows = slides.map((slide, index) =>
   `    (${[
@@ -14,8 +25,8 @@ const rows = slides.map((slide, index) =>
     text(slide.layout),
     text(slide.title),
     text(slide.body),
-    `${text(JSON.stringify(slide.data ?? {}))}::jsonb`,
-    slide.media_id ? `${text(slide.media_id)}::uuid` : "null::uuid",
+    data(slide),
+    slide.photo ? mediaId(slide.photo) : "null::uuid",
     `${text(unlockAt)}::timestamptz`,
     "author_id",
   ].join(", ")})`,
@@ -32,6 +43,9 @@ begin
     (year, position, layout, title, body, data, media_id, unlock_at, created_by)
   values
 ${rows.join(",\n")};
+
+  -- The photo on the home screen's Wrapped card
+  update public.settings set cover_media_id = ${mediaId(cover)};
 end $wrapped$;
 `;
 

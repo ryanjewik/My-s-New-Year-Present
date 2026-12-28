@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { neon } from "../lib/neon";
 import { SakuraCorner } from "./Sakura";
 
-export function Login() {
+export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -11,12 +11,12 @@ export function Login() {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError(null);
-    const { error } = await supabase!.auth.signInWithPassword({
+    const { error } = await neon!.auth.signInWithPassword({
       email: String(form.get("email")).trim(),
       password: String(form.get("password")),
     });
     setBusy(false);
-    if (!error) return;
+    if (!error) return onSignedIn();
     setError(
       error.code === "invalid_credentials"
         ? "That email and password don't match."

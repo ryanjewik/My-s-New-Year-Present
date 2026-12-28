@@ -37,7 +37,7 @@ export function BucketWidget() {
 
 export function BucketList() {
   return (
-    <Page title="Bucket list" name="bucket">
+    <Page title="Bucket list" name="bucket" soon>
       <div className="notepad paper">
         <Items />
         <ul className="bucket-items blank" aria-hidden="true">

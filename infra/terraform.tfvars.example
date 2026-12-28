@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars, which git ignores.
+aws_profile  = "ryanj"
+neon_url     = "https://ep-holy-dream-blpei6kp.c-17.us-east-1.aws.neon.tech/neondb"
+budget_email = ""
+# Add the live address here once the site is online.
+site_origins = ["http://localhost:5173"]

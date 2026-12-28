@@ -39,10 +39,12 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 ### Progress
 
 - [x] Login, home screen and editable countdown
-- [x] Wrapped slideshow (photos and the letter still to add)
+- [x] Wrapped slideshow (the letter still to add)
+- [x] Neon database and both logins
 - [x] Scrapbook look, sakura artwork and falling petals
 - [x] Placeholder screens for everything below, marked "coming soon"
-- [ ] Photo uploads: S3 and Lambda 1
+- [x] Photo uploads: code, Lambda 1 and Terraform
+- [x] AWS photo storage, with the 12 Wrapped photos uploaded
 - [ ] Put the site online
 - [ ] Bucket list widget
 - [ ] Timeline
@@ -54,12 +56,13 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 | Part | Choice |
 |---|---|
 | Frontend | React + TypeScript (Vite) |
-| Database, login, live updates | Supabase |
+| Database and logins | Neon (Postgres), with sign-ups turned off |
+| Live scrapbook editing | Neon Realtime (in beta), or checking for changes every few seconds |
 | Photo and sticker files | Private S3 bucket |
 | Signed upload/download links | A small AWS Lambda (TypeScript) |
 | Background removal | A second Lambda running `rembg` (Python) |
 
-The browser talks to Supabase directly for data. It only calls the Lambdas for file links and for making stickers.
+The browser talks to Neon directly for data. It only calls the Lambdas for file links and for making stickers.
 
 ### Look and feel
 
@@ -125,9 +128,9 @@ First draft of how it picks items (details to flesh out):
   - drawing: `{ "points", "color", "width" }`
   - sticker: `{ "outline": true }`
 
-The SQL is in [supabase/migrations](supabase/migrations/20261227000000_initial_schema.sql).
+The SQL is in [database/migrations](database/migrations/20261227000000_initial_schema.sql).
 
-**Setup:** follow "Connect Supabase" in the [README](README.md).
+**Setup:** follow "Connect the database" in the [README](README.md).
 
 **Surprise warning:** `unlock_at` only hides Wrapped slides. Once she can log in, she can see any uploaded photos, events and scrapbook pages, so give her the login at the reveal.
 
@@ -156,7 +159,8 @@ A TypeScript function with a function URL. S3 access comes from its IAM role, so
 | `POST /uploads` | Creates a new media ID and returns short-lived upload links |
 | `POST /downloads` | Takes a list of media IDs and returns links that last about an hour |
 
-- **Security:** the function URL is public, so every request must include the Supabase login token. The Lambda verifies it, then uses that same token to query Supabase, so the access rules above also apply to files.
+- **Login forwarding:** the live site must send `/neon-auth/*` on to Neon's auth address, like `web/vite.config.ts` does locally. Without it, Safari blocks the login cookie and she can't sign in.
+- **Security:** the function URL is public, so every request must include the Neon login token. The Lambda verifies it, then uses that same token to query Neon, so the access rules above also apply to files.
 - **Uploading:** get links from the Lambda, upload the files to S3, then insert the `media` row. If an upload fails, no broken photo appears in the app.
 - **Downloading:** request links for a whole screen of photos at once, and reuse them until they expire.
 
@@ -259,4 +263,3 @@ Exported from my Android with [SMS Backup & Restore](https://www.synctech.com.au
 
 - Does the text export include my sent messages? If not, which fallback do we use?
 - How many items should the bucket list widget show, and is the scoring right?
-- Will the free Supabase plan's pause after a week without use be a problem?

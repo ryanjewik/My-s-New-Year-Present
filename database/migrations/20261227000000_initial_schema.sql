@@ -2,7 +2,7 @@ create schema if not exists private;
 
 -- People -------------------------------------------------------------
 create table public.profiles (
-  id           uuid primary key references auth.users (id) on delete cascade,
+  id           uuid primary key references neon_auth."user" (id) on delete cascade,
   display_name text not null,
   color        text not null check (color ~ '^#[0-9a-fA-F]{6}$')
 );
@@ -106,8 +106,9 @@ create table public.page_items (
 create index on public.page_items (page_id, z_index);
 create index on public.page_items (media_id);
 
+-- Runs as the owner, because signed-in users can't call auth.uid() from here themselves
 create function private.touch_page_item() returns trigger
-language plpgsql set search_path = ''
+language plpgsql security definer set search_path = ''
 as $$
 begin
   new.updated_at := now();
@@ -170,7 +171,3 @@ create policy author on public.wrapped_slides
 create policy unlocked on public.wrapped_slides
   for select to authenticated
   using (private.is_member() and unlock_at <= now());
-
--- Live updates in the scrapbook
-alter publication supabase_realtime
-  add table public.scrapbook_pages, public.page_items;

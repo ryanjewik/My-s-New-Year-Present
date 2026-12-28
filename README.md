@@ -28,14 +28,32 @@ To add the letter, put this before the last slide. Use `\n` for a new line:
 { "layout": "letter", "title": "Dear My,", "body": "First line.\n\nNext paragraph." }
 ```
 
-## Connect Supabase
+## Connect the database
 
-1. Create a project at supabase.com.
-2. Under **Authentication**, turn off new sign-ups, then add two users: one for each of you.
-3. In the **SQL Editor**, run `supabase/migrations/20261227000000_initial_schema.sql`.
-4. Put both emails into `supabase/setup.sql` and run it the same way. Don't commit the emails.
-5. Load the Wrapped slides. In `web`, run `npm run wrapped:sql`, then paste `private/wrapped.sql` into the SQL Editor and run it. Do this again whenever you change the slides. It replaces the old ones.
-6. Copy `web/.env.example` to `web/.env.local`, and fill in the project URL and publishable key.
-7. Restart `npm run dev` and sign in.
+The database is a Neon project. Its tables, access rules and logins are already set up; the SQL is in `database/migrations`.
+
+1. **Create both logins.** In the Neon Console, switch sign-ups on for email and password. In `web`, run `npm run add-person` once for each of you, then switch sign-ups off again. No emails are sent, so it won't give away the surprise.
+2. **Say who's who.** Put both emails into `database/setup.sql` and run it in Neon's **SQL Editor**. Don't commit the emails.
+3. **Load the Wrapped slides.** In `web`, run `npm run wrapped:sql`, then paste `private/wrapped.sql` into the SQL Editor and run it. Do this again whenever you change the slides. It replaces the old ones.
+4. **Switch from sample data.** Copy `web/.env.example` to `web/.env.local`, restart `npm run dev` and sign in.
+
+## Connect photo storage
+
+Photos live in a private S3 bucket. A small Lambda hands out short-lived links to the two of you. Terraform sets both up.
+
+1. Check that your AWS profile works: `aws sts get-caller-identity --profile ryanj`.
+2. **Build the Lambda.** In `lambdas/files`, run `npm install`, then `npm run build`.
+3. **Fill in the settings.** In `infra`, copy `terraform.tfvars.example` to `terraform.tfvars`. It names the AWS profile to use. Add your email there to get a warning if costs near $5 a month.
+4. **Create it.** Still in `infra`, run `terraform init`, then `terraform apply`. Read what it plans to create before typing `yes`.
+5. **Tell the app.** Run `terraform output -raw files_url` and put the result in `web/.env.local` as `VITE_FILES_URL`. Restart `npm run dev`.
+6. **Add the photos.** Upload them with the + button, keeping their file names. Then run `npm run wrapped:sql` in `web` and load `private/wrapped.sql` again. It finds each slide's photo by its file name.
+
+Terraform keeps its records in `infra/terraform.tfstate` on this computer. Don't delete that file, and don't commit it.
+
+## Before the site goes online
+
+- Add its address to the trusted domains in Neon's auth settings, or logins won't work there.
+- Add it to `site_origins` in `infra/terraform.tfvars` too, or photos won't load.
+- Make the host forward `/neon-auth/*` to Neon's auth address, as `web/vite.config.ts` does. Otherwise iPhones can't stay signed in.
 
 Only the author (`Ryan`) can see the slides before midnight Central on January 1. She gets a "No peeking!" page until then.

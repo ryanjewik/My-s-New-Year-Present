@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 /** The frame around every section: a way home, a title and the page itself. */
-export function Page({ title, name, children }: { title: string; name: string; children: ReactNode }) {
+export function Page({ title, name, soon = false, children }: {
+  title: string;
+  name: string;
+  /** Still a placeholder */
+  soon?: boolean;
+  children: ReactNode;
+}) {
   return (
     <main className={`page section ${name}`}>
       <header>
@@ -11,7 +17,7 @@ export function Page({ title, name, children }: { title: string; name: string; c
           Home
         </Link>
         <h1>{title}</h1>
-        <ComingSoon />
+        {soon && <ComingSoon />}
       </header>
       {children}
     </main>

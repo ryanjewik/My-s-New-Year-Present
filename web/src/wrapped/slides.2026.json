@@ -2,23 +2,40 @@
   "year": 2026,
   "author": "Ryan",
   "unlockAt": "2027-01-01T00:00:00-06:00",
+  "cover": "my and ryan.JPG",
   "slides": [
     { "layout": "intro", "title": "Our 2026, wrapped", "body": "Tap to start" },
     { "layout": "big_number", "title": "days since we met", "body": "And I've loved every one of them.", "data": { "number": 118 } },
-    { "layout": "photo", "title": "The UT game", "data": { "emoji": "🏈" } },
-    { "layout": "photo", "title": "Beabadoobee", "body": "live, with you", "data": { "emoji": "🎸" } },
-    { "layout": "photo", "title": "Zilker Cave", "data": { "emoji": "🔦" } },
-    { "layout": "photo", "title": "Line dancing", "data": { "emoji": "🤠" } },
-    { "layout": "photo", "title": "Stargazing", "data": { "emoji": "🌌" } },
+    { "layout": "photo", "title": "The UT game", "photo": "UT game.JPG", "data": { "emoji": "🏈" } },
+    { "layout": "photo", "title": "Beabadoobee", "photo": "beabadoobee.JPG", "body": "live, with you", "data": { "emoji": "🎸" } },
+    { "layout": "photo", "title": "Zilker Cave", "photo": "zilker cave.jpg", "data": { "emoji": "🔦" } },
+    { "layout": "photo", "title": "Line dancing", "photo": "line dancing.jpg", "data": { "emoji": "🤠" } },
+    { "layout": "photo", "title": "Stargazing", "photo": "stargazing.JPG", "data": { "emoji": "🌌" } },
     { "layout": "road", "title": "miles driven to see my love bug", "body": "That's roughly Los Angeles to New York.", "data": { "number": 2600, "suffix": "+", "from": "Los Angeles", "to": "New York" } },
     { "layout": "tickets", "title": "movies together", "body": "We'll finish that last one someday.", "data": { "number": 6.5 } },
+    { "layout": "photos", "title": "4 homecooked meals", "photos": [
+      { "file": "lemon pasta.jpg", "label": "lemon pasta" },
+      { "file": "steak frites.jpg", "label": "steak frites" },
+      { "file": "carbonara.jpg", "label": "carbonara" },
+      { "file": "karaage.JPG", "label": "karaage" }
+    ] },
+    { "layout": "photos", "title": "and lots of cookies", "photos": [
+      { "file": "cookies.jpg", "label": "batch one" },
+      { "file": "cookies 2.JPG", "label": "batch two" }
+    ] },
     { "layout": "list", "title": "Also this year", "data": { "items": [
-      { "value": "4", "label": "homecooked meals" },
-      { "value": "∞", "label": "cookies" },
       { "value": "14", "label": "interviews" },
       { "value": "3", "label": "of your friends met" }
     ] } },
+    { "layout": "versus", "title": "76 games of Wordle", "body": "Lowest score wins, so you're ahead... for now.", "data": { "versus": [
+      { "label": "total score", "me": 315, "you": 306 }
+    ] } },
     { "layout": "big_number", "title": "rahhhhs", "body": "and just as many mwahs", "data": { "number": 1000000 } },
+    { "layout": "versus", "title": "Okay, I counted", "body": "Clearly we need more mwahs.", "data": { "versus": [
+      { "label": "rahhh", "me": 193, "you": 337 },
+      { "label": "rawr", "me": 72, "you": 18 },
+      { "label": "mwah", "me": 6, "you": 31 }
+    ] } },
     { "layout": "finale", "title": "Happy New Year, love bug", "body": "See you in" }
   ]
 }
