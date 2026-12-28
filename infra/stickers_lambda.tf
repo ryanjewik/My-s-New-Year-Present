@@ -87,7 +87,7 @@ resource "aws_lambda_function_url" "stickers" {
   authorization_type = "NONE"
 
   cors {
-    allow_origins = var.site_origins
+    allow_origins = local.origins
     allow_methods = ["POST"]
     allow_headers = ["authorization", "content-type"]
     max_age       = 3600

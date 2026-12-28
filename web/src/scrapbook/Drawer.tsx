@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { RemoveButton } from "../pages/Modal";
 import { art } from "./art";
-import { Changes } from "./Changes";
+import { Changes, type Scope } from "./Changes";
+import type { PageChange } from "./pageLog";
 import { Chips, Icon, Swatches, Trouble, papers } from "./controls";
 import { type BookPage, type PageItem, inLayers } from "./geometry";
 import { GroupedList, type Pick } from "./GroupedList";
@@ -36,10 +37,13 @@ const tabs: Record<DrawerTab, { label: string; color: string }> = {
 };
 
 /** The tabs on the left edge, and the drawer they open. */
-export function Drawer({ tab, onTab, log, showing, onShow, ...props }: Props & {
+export function Drawer({ tab, onTab, log, scope, onScope, onBringBack, showing, onShow, ...props }: Props & {
   tab: DrawerTab | null;
   onTab: (tab: DrawerTab | null) => void;
   log: ReturnType<typeof usePageLog>;
+  scope: Scope;
+  onScope: (scope: Scope) => void;
+  onBringBack: (change: PageChange) => void;
   /** The point in the change log being shown */
   showing: string | null;
   onShow: (id: string | null) => void;
@@ -55,13 +59,13 @@ export function Drawer({ tab, onTab, log, showing, onShow, ...props }: Props & {
       {tab && (
         <div className="drawer-body paper">
           <div className="drawer-title">
-            <h2>{tabs[tab].label}{tab !== "pages" && <small>{pageName(book, current)}</small>}</h2>
+            <h2>{tabs[tab].label}{(tab === "layers" || (tab === "changes" && scope === "page")) && <small>{pageName(book, current)}</small>}</h2>
             <UndoRedo book={book} />
             <button className="round" onClick={() => onTab(null)} aria-label="Close"><Icon d="M9 9L23 23M23 9L9 23" /></button>
           </div>
           {tab === "layers" ? <Layers key={current.id} {...props} />
             : tab === "pages" ? <Pages {...props} />
-            : <Changes {...log} showing={showing} onShow={onShow} />}
+            : <Changes {...log} scope={scope} onScope={onScope} pages={book.pages} onBringBack={onBringBack} showing={showing} onShow={onShow} />}
           {book.failed && <Trouble />}
         </div>
       )}

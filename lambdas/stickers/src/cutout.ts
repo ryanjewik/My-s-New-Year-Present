@@ -12,11 +12,11 @@ const FAINT = 25;
 /** Thrown when there's nothing in the photo that stands out. */
 export class NothingFound extends Error {}
 
-/** Whether this is a photo the way the app sends them: a JPEG that's been made smaller. */
+/** Whether this is a photo the way the app sends them: made smaller, as a WebP or JPEG. */
 export async function isUsable(data: Buffer): Promise<boolean> {
   try {
     const { format, width, height } = await sharp(data).metadata();
-    return format === "jpeg" && Math.max(width, height) <= 2048;
+    return (format === "webp" || format === "jpeg") && Math.max(width, height) <= 2048;
   } catch {
     return false;
   }

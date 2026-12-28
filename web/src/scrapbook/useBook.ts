@@ -5,7 +5,7 @@ import { type BookPage, type PageItem, inLayers, moveAll } from "./geometry";
 import { type Group, type Member, copyMembers, gather, insertAt, nudge, renumber, wholeGroup } from "./groups";
 import { type Op, type Step, type TableName, applied, changing, invert, isEmpty } from "./history";
 import { nameAll } from "./names";
-import { type PageState, byPage, stepBetween } from "./pageLog";
+import { type BookState, type PageChange, type PageState, bringingBack, byBook, byPage, stepBetween, stepBetweenBooks } from "./pageLog";
 
 /** Often enough that adding to a page together feels live. */
 const REFRESH_EVERY = 5000;
@@ -68,6 +68,8 @@ export function useBook() {
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
   /** Goes up each time something is added to the change log */
   const [logged, setLogged] = useState(0);
+  /** Goes up each time something is saved, so the other person can be told */
+  const [saves, setSaves] = useState(0);
   const past = useRef<Done[]>([]);
   const future = useRef<Done[]>([]);
   /** Saves go one after another, so quick changes can't arrive in the wrong order */
@@ -84,16 +86,18 @@ export function useBook() {
   /** Shows a step at once and saves it behind the scenes, putting things back if that fails. */
   async function save({ summary, step }: Done): Promise<"saved" | "impossible" | "failed"> {
     setFailed(false);
-    const changes = [...byPage(step, items, groups)].map(([page_id, ops]) => ({ page_id, summary, ops }));
+    const changes: Pick<PageChange, "page_id" | "summary" | "ops">[] = [...byPage(step, items, groups)].map(([page_id, ops]) => ({ page_id, summary, ops }));
+    const toBook = byBook(step, groups);
+    if (toBook.length > 0) changes.push({ page_id: null, summary, ops: toBook });
     const used = [...new Set(step.map((op) => op.table))].map((name: TableName) => tables[name]);
     const holds = used.map((table) => table.hold());
     show(step);
     const sent = queue.current.then(async () => sendAll(await getData(), step));
     // The change itself matters more than its line in the log, so failing here isn't a failure
     queue.current = sent.then(async () => {
-      if (changes.length === 0) return;
-      await (await getData()).addPageChanges(changes);
+      if (changes.length > 0) await (await getData()).addPageChanges(changes);
       setLogged((count) => count + 1);
+      setSaves((count) => count + 1);
     }).catch(console.error);
     try {
       await sent;
@@ -143,6 +147,13 @@ export function useBook() {
   const items = itemRows.rows ?? [];
   const groups = groupRows.rows ?? [];
 
+  /** What pages are called in the change log */
+  function namePages(some: BookPage[]): string {
+    if (some.length !== 1) return `${some.length} pages`;
+    const at = pages.indexOf(some[0]!);
+    return some[0]!.title || (at >= 0 ? `page ${at + 1}` : "a page");
+  }
+
   const itemsOn = (pageId: string) => items.filter((item) => item.page_id === pageId);
   /** Takes the next layers above everything on a page, and returns the first */
   function onTop(pageId: string, count = 1): number {
@@ -181,11 +192,11 @@ export function useBook() {
 
   /** The same steps work for pages and layers. `all` is in order. */
   function tools<T extends BookPage | PageItem>(table: "pages" | "pageItems", pageId: string | null, all: T[]) {
-    const name = (some: T[]) => (table === "pages" ? "page" : nameAll(some as PageItem[]));
+    const name = (some: T[]) => (table === "pages" ? namePages(some as BookPage[]) : nameAll(some as PageItem[]));
     return {
       /** Puts things in a new order, as arranged by dragging */
       arrange: (next: T[], moved: T[], group_id: string | null) =>
-        act(`Reordered ${name(moved)}`, order(next, moved, () => ({ group_id }) as Partial<T>), emptied(moved.filter((one) => one.group_id !== group_id), all)),
+        act(`${table === "pages" ? "Moved" : "Reordered"} ${name(moved)}`, order(next, moved, () => ({ group_id }) as Partial<T>), emptied(moved.filter((one) => one.group_id !== group_id), all)),
 
       group(members: T[]) {
         const group: Group = { id: crypto.randomUUID(), page_id: pageId, name: nextName(groupsOn(pageId)), is_locked: false };
@@ -225,6 +236,7 @@ export function useBook() {
     failed,
     pages,
     items,
+    groups,
     itemsOn,
     groupsOn,
     isPageLocked,
@@ -234,6 +246,16 @@ export function useBook() {
     undo: () => travel(past, future, ({ summary, step }) => ({ summary: `Undid "${summary}"`, step: invert(step) })),
     redo: () => travel(future, past, ({ summary, step }) => ({ summary: `Redid "${summary}"`, step })),
     logged,
+    saves,
+    /** Looks for the other person's changes right now */
+    refresh() {
+      Object.values(tables).forEach((table) => void table.refresh());
+      setLogged((count) => count + 1);
+    },
+    /** Gives the book the pages and order it had. What's on pages that are still here stays as it is. */
+    goBackBook: (then: BookState, when: string) => act(`Went back to ${when}`, ...stepBetweenBooks({ pages, items, groups }, then)),
+    /** Brings back pages that a change in the log removed. */
+    bringBack: (change: PageChange) => act(`Brought back ${change.summary.match(/Removed ([^"]+)/)?.[1] ?? "a page"}`, ...bringingBack(change, { pages, items, groups })),
     /** Makes a page the way it was. That goes in the log like anything else, so it can be undone too. */
     goBack: (now: PageState, then: PageState, when: string) => act(`Went back to ${when}`, ...stepBetween(now, then)),
 
@@ -254,20 +276,20 @@ export function useBook() {
       const numbers = renumber(next, [page], (one) => one.position);
       const placed: BookPage = { ...page, position: numbers.get(page.id)! };
       const added = await act(
-        "Added page",
+        `Added page ${next.indexOf(page) + 1}`,
         changing("pages", pages, (one) => ({ position: numbers.get(one.id) ?? one.position })),
         { table: "pages", kind: "add", rows: [placed] },
       );
       return added ? page.id : null;
     },
 
-    changePage: (page: BookPage, values: Partial<BookPage>) => act("title" in values ? "Renamed the page" : "Changed the paper", changing("pages", [page], () => values)),
+    changePage: (page: BookPage, values: Partial<BookPage>) => act("title" in values ? `Renamed ${namePages([page])}${values.title ? ` to ${values.title}` : ""}` : "Changed the paper", changing("pages", [page], () => values)),
 
     /** Takes everything on them too */
     removePages(gone: BookPage[]) {
       const inside = gone.flatMap((page) => itemsOn(page.id));
       return act(
-        "Removed page",
+        `Removed ${namePages(gone)}`,
         { table: "pageItems", kind: "remove", rows: inside, cascades: true },
         { table: "groups", kind: "remove", rows: gone.flatMap((page) => groupsOn(page.id)), cascades: true },
         { table: "pages", kind: "remove", rows: gone },
@@ -284,7 +306,7 @@ export function useBook() {
       const numbers = renumber(next, made, (page) => page.position);
       const contents = sorted.map((page, i) => copyMembers(itemsOn(page.id), itemsOn(page.id), groupsOn(page.id), made[i]!.id));
       const copied = await act(
-        "Pasted page",
+        `Pasted ${namePages(sorted)}`,
         { table: "groups", kind: "add", rows: copy.groups.map((group) => ({ ...group, name: `${group.name} copy`, is_locked: false })) },
         changing("pages", pages, (page) => ({ position: numbers.get(page.id) ?? page.position })),
         { table: "pages", kind: "add", rows: made.map((page) => ({ ...page, position: numbers.get(page.id)! })) },

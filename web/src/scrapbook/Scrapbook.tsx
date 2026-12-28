@@ -2,22 +2,24 @@ import { useEffect, useState } from "react";
 import { everyPhoto } from "../lib/media";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Loading } from "../pages/Loading";
+import { Avatar } from "../pages/Avatar";
 import { Page } from "../pages/Page";
-import { useEvents, useMedia } from "../pages/Timeline";
+import { useEvents, useMedia } from "../lib/library";
 import { ArrangeTray } from "./ArrangeTray";
 import { art } from "./art";
 import { Book } from "./Book";
-import { START, dayOf, timeOf } from "./Changes";
+import { START, type Scope, dayOf, timeOf } from "./Changes";
 import { Icon, Swatches, Tool, Trouble, inks } from "./controls";
 import { Drawer, type DrawerTab, UndoRedo } from "./Drawer";
 import { type BookPage, type Box, type Content, type PageItem, type Stroke, PAGE, fitInside, frameAround, lineUp, mirrorAll, moveAll, photoHeight, toDrawing, transformAll } from "./geometry";
-import { type PageState, rewind } from "./pageLog";
+import { type PageChange, type PageState, goneSince, rewind, rewindBook } from "./pageLog";
 import { shapes } from "./shapes";
 import { type Pen, Sheet, boxOnPage } from "./Sheet";
 import { ShapePanel, TextPanel } from "./Styles";
 import { DrawTray, ImagesTray, type Spot, StickersTray } from "./Trays";
 import { type BookData, type Clip, useBook } from "./useBook";
-import { usePageLog } from "./usePageLog";
+import { BOOK, usePageLog } from "./usePageLog";
+import { useTogether } from "./useTogether";
 
 const pens = [{ name: "Thin", width: 6 }, { name: "Medium", width: 14 }, { name: "Thick", width: 32 }];
 
@@ -55,27 +57,40 @@ export function Scrapbook() {
   const [notice, setNotice] = useState<string | null>(null);
   /** The point in the page's change log being shown, if it isn't now */
   const [showing, setShowing] = useState<string | null>(null);
+  /** Whether the log being looked at is this page's or the whole book's */
+  const [scope, setScope] = useState<Scope>("page");
 
-  const { pages } = book;
+  // The book's own log is also how to get pages back when none are left
+  const isEmptyBook = !book.loading && book.pages.length === 0;
+  const realPage = book.pages.find((page) => page.id === currentId) ?? book.pages[0];
+  const log = usePageLog(isEmptyBook ? BOOK : drawer === "changes" || showing ? (scope === "book" ? BOOK : (realPage?.id ?? null)) : null, book.logged);
+  const showingAt = showing === START ? (log.changes?.length ?? -1) : (log.changes?.findIndex((change) => change.id === showing) ?? -1);
+  const later = log.changes && showing && showingAt >= 0 ? log.changes.slice(0, showingAt).map((change) => change.ops) : null;
+  const pastBook = later && scope === "book" ? rewindBook({ pages: book.pages, items: book.items, groups: book.groups }, later) : null;
+
+  // While looking at how the book was, its pages then are the ones to turn through
+  const pages = pastBook?.pages ?? book.pages;
   const at = Math.max(0, pages.findIndex((page) => page.id === currentId));
   const current = pages[at];
   const perView = twoUp ? 2 : 1;
   const first = at - (at % perView);
-  const items = current ? book.itemsOn(current.id) : [];
+  const itemsOn = (pageId: string) => (pastBook ? pastBook.items.filter((item) => item.page_id === pageId) : book.itemsOn(pageId));
+  const items = current ? itemsOn(current.id) : [];
   const chosen = items.filter((item) => selected.includes(item.id));
   const pageLocked = current !== undefined && book.isPageLocked(current);
   const drawing = strokes !== null;
 
-  const log = usePageLog(current && (drawer === "changes" || showing) ? current.id : null, book.logged);
-  const showingAt = showing === START ? (log.changes?.length ?? -1) : (log.changes?.findIndex((change) => change.id === showing) ?? -1);
   const now: PageState | null = current ? { page: current, items, groups: book.groupsOn(current.id) } : null;
-  const past = now && log.changes && showing && showingAt >= 0 ? rewind(now, log.changes.slice(0, showingAt).map((change) => change.ops)) : null;
+  const past = now && later && scope === "page" ? rewind(now, later) : null;
+  const isPast = past !== null || pastBook !== null;
+  const { guest, point } = useTogether(realPage?.id ?? null, book.saves, book.refresh);
+  const guestAt = guest ? book.pages.findIndex((page) => page.id === guest.page) : -1;
   const shownChange = log.changes?.[showingAt];
   const when = shownChange ? `${dayOf(shownChange) === "Today" ? "" : `${dayOf(shownChange)}, `}${timeOf(shownChange)}` : "the start";
 
   // The pages either side too, so they're ready when a page turns
   const nearby = pages.slice(Math.max(0, first - perView), first + 2 * perView);
-  const urls = usePhotoUrls([...nearby.flatMap((page) => book.itemsOn(page.id)), ...(past?.items ?? [])].map((item) => item.media_id), "display");
+  const urls = usePhotoUrls([...nearby.flatMap((page) => itemsOn(page.id)), ...(past?.items ?? [])].map((item) => item.media_id), "display");
 
   useEffect(() => {
     if (!notice) return;
@@ -86,7 +101,7 @@ export function Scrapbook() {
   function goTo(id: string) {
     setCurrentId(id);
     setSelected([]);
-    setShowing(null);
+    if (scope === "page") setShowing(null);
   }
   function flip(by: 1 | -1) {
     const next = pages[first + by * perView];
@@ -184,7 +199,7 @@ export function Scrapbook() {
       // Not while typing a name or looking at a dialog
       if ((event.target as Element).closest?.("input, select, textarea, dialog") || document.querySelector("dialog[open]")) return;
       // Nothing can be changed while looking at how a page was
-      if (past && event.key !== "Escape") return;
+      if (isPast && event.key !== "Escape") return;
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.metaKey) {
         const command =
@@ -226,12 +241,17 @@ export function Scrapbook() {
   if (book.loading) return <Page title="Scrapbook" name="scrapbook"><Loading label="Opening the scrapbook" /></Page>;
   if (book.unavailable) return <Page title="Scrapbook" name="scrapbook"><p className="empty">Couldn't open the scrapbook. Refresh to try again.</p></Page>;
   if (!current) {
+    const removal = log.changes?.find((change) => goneSince(change, book.pages).length > 0);
     return (
       <Page title="Scrapbook" name="scrapbook">
         <div className="empty first-page">
-          <p>A blank book for the two of us.</p>
+          <p>{pastBook ? "The book was still empty then." : "A blank book for the two of us."}</p>
+          {pastBook && <button className="button" onClick={() => setShowing(null)}>Back to now</button>}
+          {!pastBook && <>
           <button className="button" onClick={() => void addPage()}>Start the first page</button>
+          {removal && <button className="button quiet" onClick={() => void book.bringBack(removal)}>Bring back the pages that were removed</button>}
           {book.canUndo && <button className="link" onClick={() => void book.undo()}>Undo</button>}
+          </>}
           {book.failed && <Trouble />}
         </div>
       </Page>
@@ -240,12 +260,22 @@ export function Scrapbook() {
 
   const last = Math.min(first + perView, pages.length);
   const sheet = (page: BookPage, live: boolean) => (
-    <div className="sheet-holder" onPointerDownCapture={() => live && page !== current && !drawing && goTo(page.id)}>
+    <div
+      className="sheet-holder"
+      onPointerDownCapture={() => live && page !== current && !drawing && goTo(page.id)}
+      onPointerMove={(event) => {
+        if (!live || isPast) return;
+        const edge = event.currentTarget.getBoundingClientRect();
+        const [x, y] = [(event.clientX - edge.left) / edge.width, (event.clientY - edge.top) / edge.height];
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) point(page.id, x * PAGE.width, y * PAGE.height);
+      }}
+    >
       <Sheet
         page={past && page === current ? past.page : page}
-        items={past && page === current ? past.items : book.itemsOn(page.id)}
+        items={past && page === current ? past.items : itemsOn(page.id)}
+        guest={live && guest?.page === page.id ? guest : undefined}
         urls={urls}
-        actions={drawing || !live || (past && page === current) ? undefined : {
+        actions={drawing || !live || pastBook || (past && page === current) ? undefined : {
           selected: page === current ? chosen.map((item) => item.id) : [],
           onSelect: (id) => select(page, id),
           onMove: saveMove,
@@ -264,7 +294,13 @@ export function Scrapbook() {
         <button className="round" onClick={() => flip(-1)} disabled={first === 0 || drawing} aria-label="Previous page"><Icon d="M20 7L11 16L20 25" /></button>
         <span>{last - first > 1 ? `Pages ${first + 1} and ${last}` : `Page ${first + 1}`} of {pages.length}</span>
         <button className="round" onClick={() => flip(1)} disabled={last >= pages.length || drawing} aria-label="Next page"><Icon d="M12 7L21 16L12 25" /></button>
-        <UndoRedo book={book} disabled={drawing || past !== null} />
+        <UndoRedo book={book} disabled={drawing || isPast} />
+        {guest && guestAt >= 0 && (
+          <button className="together" onClick={() => goTo(guest.page)} title={`${guest.person.display_name} is on page ${guestAt + 1}`}>
+            <Avatar person={guest.person} label={`${guest.person.display_name} is here`} />
+            <span>Page {guestAt + 1}</span>
+          </button>
+        )}
       </div>
 
       <Drawer
@@ -282,6 +318,16 @@ export function Scrapbook() {
           setNotice(`Copied ${ids.length === 1 ? "the page" : `${ids.length} pages`}. Paste puts ${ids.length === 1 ? "it" : "them"} after the page that's open.`);
         }}
         log={log}
+        scope={scope}
+        onScope={(next) => {
+          setScope(next);
+          setShowing(null);
+        }}
+        onBringBack={(change: PageChange) => {
+          const [page] = goneSince(change, book.pages);
+          setShowing(null);
+          void book.bringBack(change).then((done) => done && page && setCurrentId(page.id));
+        }}
         showing={showing}
         onShow={(id) => {
           setShowing(id);
@@ -369,11 +415,20 @@ export function Scrapbook() {
               <button className="button" onClick={() => void finishDrawing()}>Done</button>
             </div>
           </div>
-        ) : past && now ? (
+        ) : pastBook || (past && now) ? (
           <div className="locked-page">
-            <span role="status">{shownChange ? `After "${shownChange.summary}", ${when}` : "How it looked at the start"}</span>
+            <span role="status">{shownChange ? `After "${shownChange.summary}", ${when}` : "How it was at the start"}</span>
             <button className="button quiet" onClick={() => { setShowing(null); if (!twoUp) setDrawer("changes"); }}>Cancel</button>
-            <button className="button" disabled={pageLocked} onClick={() => { void book.goBack(now, past, when); setShowing(null); }}>Go back to this</button>
+            <button
+              className="button"
+              disabled={!pastBook && pageLocked}
+              onClick={() => {
+                void (pastBook ? book.goBackBook(pastBook, when) : book.goBack(now!, past!, when));
+                setShowing(null);
+              }}
+            >
+              Go back to this
+            </button>
           </div>
         ) : pageLocked ? (
           <div className="locked-page">

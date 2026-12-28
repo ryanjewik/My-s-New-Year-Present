@@ -1,5 +1,5 @@
 import { makeCopies, readDetails } from "./images";
-import { isDemo, neon } from "./neon";
+import { LINKS, isDemo, neon } from "./neon";
 
 const filesUrl = import.meta.env.VITE_FILES_URL;
 
@@ -61,7 +61,7 @@ export async function addPhoto(file: File, { onPreview, onProgress }: UploadEven
   onPreview(copies.thumb);
   const { id, urls } = await askForLinks<{ id: string; urls: Record<Size, string> }>("/uploads", {
     originalType: type,
-    smallType: "image/jpeg",
+    smallType: copies.display.type,
   });
 
   const total = file.size + copies.display.size + copies.thumb.size;
@@ -71,7 +71,7 @@ export async function addPhoto(file: File, { onPreview, onProgress }: UploadEven
       sent[size] = bytes;
       onProgress(Math.min(1, (sent.original + sent.display + sent.thumb) / total));
     });
-  await Promise.all([send("original", file, type), send("display", copies.display, "image/jpeg"), send("thumb", copies.thumb, "image/jpeg")]);
+  await Promise.all([send("original", file, type), send("display", copies.display, copies.display.type), send("thumb", copies.thumb, copies.display.type)]);
 
   const { error } = await neon!.from("media").insert({
     id,
@@ -88,7 +88,11 @@ export async function addPhoto(file: File, { onPreview, onProgress }: UploadEven
   return details;
 }
 
-const cache = new Map<string, { url: string; until: number }>();
+/**
+ * Links already handed out. They're kept for this tab, because a new link makes the browser
+ * download the same photo again.
+ */
+const cache = new Map<string, { url: string; until: number }>(JSON.parse(sessionStorage.getItem(LINKS) ?? "[]"));
 const REUSE_FOR = 50 * 60 * 1000; // links last an hour
 const MOST_AT_ONCE = 200; // the most the Lambda accepts
 
@@ -103,5 +107,6 @@ export async function photoUrls(ids: string[], size: Size): Promise<Record<strin
     const { urls } = await askForLinks<{ urls: Record<string, string> }>("/downloads", { ids: batch, size });
     for (const [id, url] of Object.entries(urls)) cache.set(`${size}/${id}`, { url, until: Date.now() + REUSE_FOR });
   }
+  if (missing.length > 0) sessionStorage.setItem(LINKS, JSON.stringify([...cache].filter(([, { until }]) => until > Date.now())));
   return Object.fromEntries(ids.filter(fresh).map((id) => [id, cache.get(`${size}/${id}`)!.url]));
 }

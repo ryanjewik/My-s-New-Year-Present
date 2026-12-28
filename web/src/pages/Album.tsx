@@ -1,8 +1,10 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Group, type Media, type TripEvent, dayLabel, takenAt, titleOf } from "../lib/media";
 import { photoUrls } from "../lib/photos";
+import { usePeople } from "../lib/people";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { useRows } from "../lib/useRows";
+import { Avatar } from "./Avatar";
 import { Modal, RemoveButton } from "./Modal";
 import { Photo } from "./Photo";
 
@@ -151,6 +153,7 @@ export function Viewer({ photos, start, groups, library, onClose }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const photo = photos[Math.min(index, photos.length - 1)]!;
   const urls = usePhotoUrls(photos.slice(Math.max(0, index - 1), index + 2).map((p) => p.id), "display");
+  const person = usePeople().people.get(photo.uploaded_by ?? "");
   const step = (by: number) => setIndex((i) => Math.min(photos.length - 1, Math.max(0, i + by)));
 
   useEffect(() => {
@@ -191,6 +194,8 @@ export function Viewer({ photos, start, groups, library, onClose }: {
           : <div className="photo waiting" style={{ aspectRatio: `${photo.width} / ${photo.height}` }} />}
         <figcaption>{photo.caption ?? takenAt(photo).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}</figcaption>
       </figure>
+
+      {person && <p className="added-by"><Avatar person={person} /> Added by {person.display_name}</p>}
 
       <div className="viewer-bar">
         <button className="button quiet" onClick={() => step(-1)} disabled={index === 0}>Back</button>

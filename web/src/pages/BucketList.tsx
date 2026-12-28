@@ -6,6 +6,8 @@ import type { DataSource } from "../lib/data";
 import { useRows } from "../lib/useRows";
 import { nowAndNext } from "../lib/visits";
 import { useVisits } from "./Countdown";
+import { usePeople } from "../lib/people";
+import { Avatar } from "./Avatar";
 import { Modal, RemoveButton } from "./Modal";
 import { Page } from "./Page";
 
@@ -54,6 +56,7 @@ function useBucketList() {
 }
 
 function Item({ item, justDone, onToggle, children }: { item: BucketItem; justDone: boolean; onToggle: () => void; children: ReactNode }) {
+  const person = usePeople().people.get(item.created_by ?? "");
   return (
     <li className={`${item.done_at ? "done" : ""} ${justDone ? "just-done" : ""}`}>
       {justDone && (
@@ -63,6 +66,7 @@ function Item({ item, justDone, onToggle, children }: { item: BucketItem; justDo
       )}
       <button className="box" role="checkbox" aria-checked={Boolean(item.done_at)} aria-label={`Done: ${item.title}`} onClick={onToggle} />
       {children}
+      <Avatar person={person} label={`Added by ${person?.display_name}`} />
       <small>
         {item.done_at ? (
           new Date(item.done_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })

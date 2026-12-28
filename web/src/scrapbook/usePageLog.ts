@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { type Profile, getData } from "../lib/data";
-import { useLoad } from "../lib/useLoad";
+import { getData } from "../lib/data";
 import { type LoadedLog, withLatest, withOlder } from "./pageLog";
 
 const REFRESH_EVERY = 5000;
 /** How many changes are loaded at a time */
 const PAGE_SIZE = 30;
-const loadProfiles = async () => (await getData()).getProfiles();
+/** In place of a page's ID, for the whole book */
+export const BOOK = "book";
+const idOf = (pageId: string) => (pageId === BOOK ? null : pageId);
 
-/** A page's change log while it's being looked at, newest first. `logged` goes up when there's something new in it. */
+/** A page's change log, or the book's, while it's being looked at, newest first. `logged` goes up when there's something new in it. */
 export function usePageLog(pageId: string | null, logged: number) {
   const [state, setState] = useState<{ pageId: string; log: LoadedLog } | null>(null);
   const [failed, setFailed] = useState(false);
   const loadingMore = useRef(false);
-  const profiles = useLoad(loadProfiles);
 
   useEffect(() => {
     if (!pageId) return;
     let active = true;
     async function load() {
       try {
-        const latest = await (await getData()).getPageChanges(pageId!, PAGE_SIZE);
+        const latest = await (await getData()).getPageChanges(idOf(pageId!), PAGE_SIZE);
         if (!active) return;
         setState((old) => ({ pageId: pageId!, log: withLatest(old?.pageId === pageId ? old!.log : null, latest, PAGE_SIZE) }));
         setFailed(false);
@@ -45,7 +45,7 @@ export function usePageLog(pageId: string | null, logged: number) {
     if (!oldest || log!.isAll || loadingMore.current) return;
     loadingMore.current = true;
     try {
-      const older = await (await getData()).getPageChanges(pageId!, PAGE_SIZE, oldest.created_at);
+      const older = await (await getData()).getPageChanges(idOf(pageId!), PAGE_SIZE, oldest.created_at);
       // Ignored if the list has moved on since
       setState((old) => (old?.pageId === pageId && old!.log.changes.at(-1)?.id === oldest.id ? { ...old!, log: withOlder(old!.log, older, PAGE_SIZE) } : old));
       setFailed(false);
@@ -57,7 +57,6 @@ export function usePageLog(pageId: string | null, logged: number) {
     }
   }
 
-  const people = new Map<string, Profile>((profiles.status === "ready" ? profiles.value : []).map((one) => [one.id, one]));
   /** `changes` is null until it's loaded */
-  return { changes: log?.changes ?? null, isAll: log?.isAll ?? false, failed, onMore: () => void onMore(), people };
+  return { changes: log?.changes ?? null, isAll: log?.isAll ?? false, failed, onMore: () => void onMore() };
 }

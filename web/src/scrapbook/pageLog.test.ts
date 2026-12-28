@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BookPage, PageItem } from "./geometry";
 import type { Group } from "./groups";
 import { type Step, applied, changing } from "./history";
-import { type PageChange, type PageState, byPage, condense, rewind, stepBetween, withLatest, withOlder } from "./pageLog";
+import { type BookState, type PageChange, type PageState, bringingBack, byBook, byPage, condense, goneSince, rewind, rewindBook, stepBetween, stepBetweenBooks, withLatest, withOlder } from "./pageLog";
 
 const page = { id: "P", title: null, position: 1, background_color: "white", background_style: "plain" } as BookPage;
 const item = (id: string, extra: Partial<PageItem> = {}) => ({ id, page_id: "P", type: "shape", x: 1, y: 1, content: { shape: "heart" }, group_id: null, name: null, ...extra }) as PageItem;
@@ -90,5 +90,63 @@ describe("loading a long log bit by bit", () => {
   it("starts over rather than leave a gap", () => {
     expect(show(withLatest({ changes: some("cba"), isAll: true }, some("zyx"), 3))).toBe("zyx");
     expect(show(withLatest({ changes: [], isAll: true }, some("a"), 3))).toBe("a.");
+  });
+});
+
+describe("the whole book", () => {
+  const p = (id: string, position: number, extra: Partial<BookPage> = {}) => ({ id, position, title: null, is_locked: false, group_id: null, background_color: "white", background_style: "plain", ...extra }) as BookPage;
+  const trip = { id: "T", page_id: null, name: "Trip", is_locked: false } as Group;
+  const sky = { id: "S", page_id: "2", name: "Sky", is_locked: false } as Group;
+  const before: BookState = { pages: [p("1", 1), p("2", 2, { group_id: "T" }), p("3", 3)], groups: [trip, sky], items: [item("a", { page_id: "1" }), item("b", { page_id: "2", group_id: "S" }), item("c", { page_id: "2" })] };
+  const removal: Step = [
+    { table: "pageItems", kind: "remove", rows: before.items.slice(1), cascades: true }, { table: "groups", kind: "remove", rows: [sky], cascades: true },
+    { table: "pages", kind: "remove", rows: [before.pages[1]!] }, { table: "groups", kind: "remove", rows: [trip] },
+  ];
+  const act = (state: BookState, step: Step): BookState => ({
+    pages: step.filter((op) => op.table === "pages").reduce(applied, state.pages).toSorted((a, b) => a.position - b.position),
+    items: step.filter((op) => op.table === "pageItems").reduce(applied, state.items),
+    groups: step.filter((op) => op.table === "groups").reduce(applied, state.groups),
+  });
+  const show = (state: BookState) => [state.pages.map((page) => page.id + (page.group_id ?? "")).join(" "), state.items.map((one) => one.id).sort().join(""), state.groups.map((group) => group.id).sort().join("")];
+  const after = act(before, removal);
+  const change = { id: "x", ops: byBook(removal, before.groups) } as PageChange;
+
+  it("keeps all of a removed page in the log, but not what's only about a page", () => {
+    expect(change.ops).toEqual(removal);
+    const mixed: Step = [changing("pages", before.pages, (page) => ({ position: page.position + 1, background_color: "pink" })), changing("pageItems", before.items, () => ({ x: 4 })), changing("groups", before.groups, () => ({ name: "New" }))];
+    const kept = byBook(mixed, before.groups);
+    expect(kept.map((op) => op.table)).toEqual(["pages", "groups"]);
+    expect(kept[0]).toMatchObject({ changes: [{ after: { position: 2 } }, {}, {}] });
+    expect(JSON.stringify(kept)).not.toContain("pink");
+    expect(kept[1]).toMatchObject({ changes: [{ id: "T" }] });
+    expect(byBook([changing("pageItems", before.items, () => ({ x: 4 }))], before.groups)).toEqual([]);
+  });
+
+  it("brings back a removed page with everything on it, keeping what's been done since", () => {
+    const later = act(after, [changing("pages", after.pages, (page) => ({ position: page.position * 10 })), { table: "pageItems", kind: "add", rows: [item("new", { page_id: "3" })] }]);
+    expect(goneSince(change, later.pages).map((page) => page.id)).toEqual(["2"]);
+    expect(show(act(later, bringingBack(change, later)))).toEqual(["2T 1 3", "abcnew", "ST"]);
+    expect(goneSince(change, before.pages)).toEqual([]);
+    expect(bringingBack(change, before)).toEqual([]);
+  });
+
+  it("brings a page back on its own when its group has gone in the meantime", () => {
+    const alone = { ...change, ops: removal.slice(0, 3) };
+    expect(show(act(after, bringingBack(alone, after)))).toEqual(["1 2 3", "abc", "S"]);
+  });
+
+  it("goes back to the pages, order and groups there were, leaving other pages' contents alone", () => {
+    const added: Step = [{ table: "pages", kind: "add", rows: [p("4", 4)] }];
+    const moved: Step = [changing("pages", after.pages, (page) => ({ position: page.id === "3" ? 0.5 : page.position }))];
+    let now = act(act(after, moved), added);
+    now = act(now, [{ table: "pageItems", kind: "add", rows: [item("d", { page_id: "4" }), item("e", { page_id: "1" })] }]);
+    const log = [byBook(added, now.groups), byBook(moved, now.groups), change.ops];
+    const then = rewindBook(now, log);
+    expect(then.pages.map((page) => page.id)).toEqual(["1", "2", "3"]);
+    const result = act(now, stepBetweenBooks(now, then));
+    expect(show(result)).toEqual(["1 2T 3", "abce", "ST"]);
+    expect(stepBetweenBooks(result, then)).toEqual([]);
+    // Partway back
+    expect(rewindBook(now, log.slice(0, 1)).pages.map((page) => page.id)).toEqual(["3", "1"]);
   });
 });

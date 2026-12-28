@@ -47,7 +47,7 @@ resource "aws_s3_bucket_cors_configuration" "photos" {
   bucket = aws_s3_bucket.photos.id
 
   cors_rule {
-    allowed_origins = var.site_origins
+    allowed_origins = local.origins
     allowed_methods = ["GET", "PUT"]
     allowed_headers = ["content-type"]
     max_age_seconds = 3600

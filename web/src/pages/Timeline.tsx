@@ -1,19 +1,14 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import type { DataSource } from "../lib/data";
+import { useEvents, useMedia } from "../lib/library";
 import { type Group, dayLabel, groupPhotos, titleOf } from "../lib/media";
 import { showUploads } from "../lib/uploads";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
-import { useRows } from "../lib/useRows";
 import { Album, type Library, Viewer } from "./Album";
 import { Loading } from "./Loading";
 import { MapView } from "./MapView";
 import { Page } from "./Page";
 import { Photo } from "./Photo";
 
-const mediaTable = (data: DataSource) => data.media;
-const eventsTable = (data: DataSource) => data.events;
-export const useMedia = () => useRows(mediaTable);
-export const useEvents = () => useRows(eventsTable);
 
 export function Timeline() {
   const library: Library = { media: useMedia(), events: useEvents() };
@@ -110,7 +105,7 @@ function BranchView({ groups, onOpen }: { groups: Group[]; onOpen: (key: string)
                   {group.photos.length === 0 && <span className="print-frame empty">no photos yet</span>}
                   {group.photos.slice(0, 3).reverse().map((photo) => (
                     <span key={photo.id} className="print-frame">
-                      {urls[photo.id] && <Photo src={urls[photo.id]!} alt="" />}
+                      {urls[photo.id] && <Photo lazy src={urls[photo.id]!} alt="" />}
                     </span>
                   ))}
                 </span>

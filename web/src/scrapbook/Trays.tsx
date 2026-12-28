@@ -4,7 +4,7 @@ import { type Media, type PhotoFilter, type TripEvent, everyPhoto, findPhotos } 
 import { canMakeStickers, forgetFailure, useMaking } from "../lib/stickers";
 import { showUploads } from "../lib/uploads";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
-import type { useMedia } from "../pages/Timeline";
+import type { useMedia } from "../lib/library";
 import { AddSticker } from "./AddSticker";
 import { art } from "./art";
 import { Icon } from "./controls";

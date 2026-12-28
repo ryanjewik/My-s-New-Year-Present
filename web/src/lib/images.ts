@@ -47,10 +47,15 @@ function draw(source: CanvasImageSource, width: number, height: number) {
   return canvas;
 }
 
-function toJpeg(canvas: HTMLCanvasElement) {
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't resize"))), "image/jpeg", 0.85),
+const encode = (canvas: HTMLCanvasElement, type: string, quality: number) =>
+  new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't resize"))), type, quality),
   );
+
+/** WebP is about half the size of JPEG. Safari can show it but not make it, and hands back a PNG instead. */
+async function compress(canvas: HTMLCanvasElement) {
+  const webp = await encode(canvas, "image/webp", 0.8);
+  return webp.type === "image/webp" ? webp : encode(canvas, "image/jpeg", 0.85);
 }
 
 export class UnreadablePhoto extends Error {}
@@ -69,7 +74,7 @@ export async function makeCopies(file: File) {
     const small = fit(width, height, THUMB);
     const display = draw(image, large.width, large.height);
     const thumb = draw(display, small.width, small.height);
-    return { width, height, display: await toJpeg(display), thumb: await toJpeg(thumb) };
+    return { width, height, display: await compress(display), thumb: await compress(thumb) };
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -53,8 +53,9 @@ resource "aws_lambda_function" "files" {
   handler          = "index.handler"
   filename         = data.archive_file.files.output_path
   source_code_hash = data.archive_file.files.output_base64sha256
-  memory_size      = 256
-  timeout          = 15
+  # It needs little memory, but more of it comes with more processor, which makes links about four times faster
+  memory_size = 1024
+  timeout     = 15
 
   environment {
     variables = {
@@ -72,7 +73,7 @@ resource "aws_lambda_function_url" "files" {
   authorization_type = "NONE"
 
   cors {
-    allow_origins = var.site_origins
+    allow_origins = local.origins
     allow_methods = ["POST"]
     allow_headers = ["authorization", "content-type"]
     max_age       = 3600

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
-import type { Profile } from "../lib/data";
-import { type PageChange, condense } from "./pageLog";
+import { usePeople } from "../lib/people";
+import { Avatar } from "../pages/Avatar";
+import type { BookPage } from "./geometry";
+import { type PageChange, condense, goneSince } from "./pageLog";
 
 /** The entry for how a page was before anything in the log */
 export const START = "start";
@@ -14,19 +16,32 @@ export function dayOf(change: PageChange): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 
-/** What's been done to a page, newest first. Tapping an entry shows the page as it was then. */
-export function Changes({ changes, isAll, failed, onMore, people, showing, onShow }: {
+export type Scope = "page" | "book";
+
+/** What's been done to a page or to the whole book, newest first. Tapping an entry shows how it was then. */
+export function Changes({ scope, onScope, pages, onBringBack, changes, isAll, failed, onMore, showing, onShow }: {
+  scope: Scope;
+  onScope: (scope: Scope) => void;
+  /** The pages in the book now */
+  pages: BookPage[];
+  onBringBack: (change: PageChange) => void;
   changes: PageChange[] | null;
   /** Whether everything has been loaded */
   isAll: boolean;
   /** Loads some older ones */
   onMore: () => void;
   failed: boolean;
-  people: Map<string, Profile>;
   /** The entry being shown, if it isn't the page as it is now */
   showing: string | null;
   onShow: (id: string | null) => void;
 }) {
+  const { people } = usePeople();
+  const tabs = (
+    <div className="chips scopes">
+      <button aria-pressed={scope === "page"} onClick={() => onScope("page")}>This page</button>
+      <button aria-pressed={scope === "book"} onClick={() => onScope("book")}>Whole book</button>
+    </div>
+  );
   // The end of the list coming into view loads some more
   const end = useRef<HTMLLIElement>(null);
   const more = useRef(onMore);
@@ -39,40 +54,58 @@ export function Changes({ changes, isAll, failed, onMore, people, showing, onSho
     return () => watcher.disconnect();
   }, [count, isAll]);
 
-  if (!changes) return <div className="drawer-scroll"><p>{failed ? "Couldn't load the changes. Check your connection." : "Loading changes..."}</p></div>;
-  if (changes.length === 0) return <div className="drawer-scroll"><p>Nothing here yet. Whatever either of you changes on this page from now on is listed here, and you can go back to any point.</p></div>;
+  if (!changes) return <>{tabs}<div className="drawer-scroll"><p>{failed ? "Couldn't load the changes. Check your connection." : "Loading changes..."}</p></div></>;
+  if (changes.length === 0) {
+    return (
+      <>
+        {tabs}
+        <div className="drawer-scroll">
+          <p>{scope === "page"
+            ? "Nothing here yet. Whatever either of you changes on this page from now on is listed here, and you can go back to any point."
+            : "Nothing here yet. Pages that are added, removed, moved or renamed from now on are listed here, and removed ones can be brought back."}</p>
+        </div>
+      </>
+    );
+  }
 
   const entries = condense(changes);
   return (
-    <div className="drawer-scroll">
-      <ol className="changes">
-        {entries.map(({ change, count }, i) => {
-          const person = people.get(change.created_by ?? "");
-          const day = dayOf(change);
-          const newDay = i === 0 || dayOf(entries[i - 1]!.change) !== day;
-          // The newest one is the page as it is now
-          const isOn = i === 0 ? showing === null : showing === change.id;
-          return (
-            <li key={change.id}>
-              {newDay && <h3>{day}</h3>}
-              <button className="change" aria-pressed={isOn} onClick={() => onShow(i === 0 ? null : change.id)}>
-                <i style={{ background: person?.color }} aria-hidden="true" />
-                <span>
-                  {change.summary}{count > 1 && ` (${count} times)`}
-                  <small>{[person?.display_name, timeOf(change), i === 0 && "now"].filter(Boolean).join(", ")}</small>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        {!isAll && <li ref={end} className="loading-more" role="status">{failed ? <>Couldn't load more. <button className="link" onClick={onMore}>Try again</button></> : "Loading more..."}</li>}
-        {isAll && <li>
-          <button className="change" aria-pressed={showing === START} onClick={() => onShow(START)}>
-            <i aria-hidden="true" />
-            <span>Before all of this</span>
-          </button>
-        </li>}
-      </ol>
-    </div>
+    <>
+      {tabs}
+      <div className="drawer-scroll">
+        <ol className="changes">
+          {entries.map(({ change, count }, i) => {
+            const person = people.get(change.created_by ?? "");
+            const day = dayOf(change);
+            const newDay = i === 0 || dayOf(entries[i - 1]!.change) !== day;
+            // The newest one is the page as it is now
+            const isOn = i === 0 ? showing === null : showing === change.id;
+            return (
+              <li key={change.id}>
+                {newDay && <h3>{day}</h3>}
+                <button className="change" aria-pressed={isOn} onClick={() => onShow(i === 0 ? null : change.id)}>
+                  {person ? <Avatar person={person} /> : <i aria-hidden="true" />}
+                  <span>
+                    {person && <b>{person.display_name} </b>}
+                    {person ? change.summary[0]!.toLowerCase() + change.summary.slice(1) : change.summary}{count > 1 && ` (${count} times)`}
+                    <small>{[timeOf(change), i === 0 && "now"].filter(Boolean).join(", ")}</small>
+                  </span>
+                </button>
+                {scope === "book" && goneSince(change, pages).length > 0 && (
+                  <button className="button quiet bring-back" onClick={() => onBringBack(change)}>Bring back</button>
+                )}
+              </li>
+            );
+          })}
+          {!isAll && <li ref={end} className="loading-more" role="status">{failed ? <>Couldn't load more. <button className="link" onClick={onMore}>Try again</button></> : "Loading more..."}</li>}
+          {isAll && <li>
+            <button className="change" aria-pressed={showing === START} onClick={() => onShow(START)}>
+              <i aria-hidden="true" />
+              <span>Before all of this</span>
+            </button>
+          </li>}
+        </ol>
+      </div>
+    </>
   );
 }

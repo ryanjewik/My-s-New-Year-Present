@@ -3,7 +3,7 @@ import { type BucketItem, byRelevance, whenLabel } from "./bucket";
 
 const now = new Date(2026, 11, 28, 23, 30);
 const item = (title: string, importance: number, target_date: string | null = null, created_at = "2026-12-01"): BucketItem =>
-  ({ id: title, title, notes: null, importance, target_date, done_at: null, created_at });
+  ({ id: title, title, created_by: null, notes: null, importance, target_date, done_at: null, created_at });
 const order = (...items: BucketItem[]) => byRelevance(items, now).map((i) => i.title);
 
 it("weighs importance and how soon together", () => {

@@ -82,19 +82,22 @@ export function samplePhotos(ids: string[]): Record<string, string> {
 
 const day = (on: string, at: string, extra: Partial<Media> = {}): Partial<Media> => ({ taken_at: `${on}T${at}`, ...extra });
 
+/** Add ?as=my to the address to be the other person. Two tabs can then see each other in the scrapbook. */
+const me = new URLSearchParams(location.search).get("as") === "my" ? "my" : "ryan";
 let changes: PageChange[] = [];
 
 export const demo: DataSource = {
-  getProfiles: async () => [{ id: "me", display_name: "Ryan", color: "#64b5e7" }],
+  getProfiles: async () => [{ id: "ryan", display_name: "Ryan", color: "#64b5e7" }, { id: "my", display_name: "My", color: "#e764ae" }],
+  getMe: async () => me,
   getPageChanges: async (pageId, count, before) => changes.filter((change) => change.page_id === pageId && (!before || change.created_at < before)).slice(0, count),
   addPageChanges: async (added) => {
     // Never two at the same time, like the real database
     const time = Math.max(Date.now(), changes[0] ? Date.parse(changes[0].created_at) + 1 : 0);
-    changes = [...added.map((change) => ({ ...structuredClone(change), id: crypto.randomUUID(), created_by: "me", created_at: new Date(time).toISOString() })), ...changes];
+    changes = [...added.map((change) => ({ ...structuredClone(change), id: crypto.randomUUID(), created_by: me, created_at: new Date(time).toISOString() })), ...changes];
   },
   media: sample<Media>(
     {
-      kind: "photo", source_media_id: null, event_id: null, original_filename: "sample.jpg", width: 400, height: 300, taken_at: null,
+      kind: "photo", uploaded_by: "ryan", source_media_id: null, event_id: null, original_filename: "sample.jpg", width: 400, height: 300, taken_at: null,
       lat: null, lng: null, caption: null, on_timeline: true, created_at: "2026-12-28T00:00:00Z",
     },
     [
@@ -128,12 +131,12 @@ export const demo: DataSource = {
     { starts_at: "2027-02-13T10:00:00-06:00", ends_at: "2027-02-15T18:00:00-06:00", title: "Valentine's weekend" },
   ]),
   bucketList: sample<BucketItem>(
-    { title: "", notes: null, importance: 2, target_date: null, done_at: null, created_at: "2026-12-28T00:00:00Z" },
+    { title: "", created_by: "ryan", notes: null, importance: 2, target_date: null, done_at: null, created_at: "2026-12-28T00:00:00Z" },
     [
       { title: "A little trip", importance: 3, target_date: "2027-01-03" },
       { title: "A new restaurant", importance: 2, target_date: "2027-01-20" },
       { title: "Something we've never tried", importance: 3 },
-      { title: "Bake together", importance: 1 },
+      { title: "Bake together", importance: 1, created_by: "my" },
     ],
   ),
   getCoverPhotoId: async () => null,

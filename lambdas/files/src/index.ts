@@ -14,7 +14,7 @@ const MAX_IDS = 200;
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const originalTypes = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
-const smallTypes = ["image/jpeg", "image/png"];
+const smallTypes = ["image/webp", "image/jpeg", "image/png"];
 const sizes = ["original", "display", "thumb"] as const;
 type Size = (typeof sizes)[number];
 
@@ -86,6 +86,8 @@ async function downloads(token: string, { ids, size }: Record<string, unknown>) 
       const command = new GetObjectCommand({
         Bucket,
         Key: `media/${id}/${size}`,
+        // A photo never changes once it's uploaded, so the browser can keep it
+        ResponseCacheControl: "private, max-age=31536000, immutable",
         // Originals are for saving, so the browser downloads them under their own name.
         ...(size === "original" && {
           ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(original_filename)}`,

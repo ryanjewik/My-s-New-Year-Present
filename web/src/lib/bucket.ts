@@ -1,6 +1,8 @@
 export interface BucketItem {
   id: string;
   title: string;
+  /** Who added it */
+  created_by: string | null;
   notes: string | null;
   /** 1 to 3, where 3 matters most */
   importance: number;

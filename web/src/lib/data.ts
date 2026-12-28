@@ -33,8 +33,13 @@ export interface DataSource {
   pageItems: Table<PageItem>;
   groups: Table<Group>;
   getProfiles(): Promise<Profile[]>;
-  /** Some of a page's changes, newest first: the latest, or the ones just before a time. They can only be added, never changed. */
-  getPageChanges(pageId: string, count: number, before?: string): Promise<PageChange[]>;
+  /** The ID of whoever is signed in */
+  getMe(): Promise<string | null>;
+  /**
+   * Some of a page's changes, or the whole book's without a page, newest first: the latest, or the ones just before a time.
+   * They can only be added, never changed.
+   */
+  getPageChanges(pageId: string | null, count: number, before?: string): Promise<PageChange[]>;
   addPageChanges(changes: Pick<PageChange, "page_id" | "summary" | "ops">[]): Promise<void>;
   /** The photo on the Wrapped card, if one has been picked. */
   getCoverPhotoId(): Promise<string | null>;
@@ -103,8 +108,13 @@ const live: DataSource = {
     if (error) throw error;
     return data;
   },
+  async getMe() {
+    const { data } = await client().auth.getSession();
+    return data.session?.user.id ?? null;
+  },
   async getPageChanges(pageId, count, before) {
-    const changes = client().from("page_changes").select("*").eq("page_id", pageId);
+    const all = client().from("page_changes").select("*");
+    const changes = pageId ? all.eq("page_id", pageId) : all.is("page_id", null);
     const { data, error } = await (before ? changes.lt("created_at", before) : changes).order("created_at", { ascending: false }).limit(count);
     if (error) throw error;
     return data;

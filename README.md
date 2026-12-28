@@ -67,12 +67,21 @@ Then **Add sticker** appears in the scrapbook, under Add and Stickers.
 
 To see how a photo would turn out without using AWS, run `npm run try -- photo.jpg some-folder` in `lambdas/stickers`.
 
+### Live cursors
+
+While both of you have the scrapbook open, you see each other's cursor. That goes through AWS AppSync Events. `terraform apply` sets it up; put `terraform output -raw live_host` in `web/.env.local` as `VITE_LIVE_HOST`.
+
+To try it without AWS, run the sample version in two tabs and add `?as=my` to the address of one.
+
 Terraform keeps its records in `infra/terraform.tfstate` on this computer. Don't delete that file, and don't commit it.
 
-## Before the site goes online
+## Put it online
 
-- Add its address to the trusted domains in Neon's auth settings, or logins won't work there.
-- Add it to `site_origins` in `infra/terraform.tfvars` too, or photos won't load.
-- Make the host forward `/neon-auth/*` to Neon's auth address, as `web/vite.config.ts` does. Otherwise iPhones can't stay signed in.
+The app is static files in a private S3 bucket, served by CloudFront. CloudFront also forwards `/neon-auth/*` to Neon's auth address, which iPhones need to stay signed in.
+
+1. Buy a domain in Route 53 and put it in `infra/terraform.tfvars` as `domain`.
+2. In `infra`, run `terraform apply`. The first time takes a few minutes.
+3. Add the address from `terraform output -raw site_url` to the trusted domains in Neon's auth settings, or logins won't work there.
+4. In `web`, run `npm run deploy`. Do this again whenever the app changes.
 
 Only the author (`Ryan`) can see the slides before midnight Central on January 1. She gets a "No peeking!" page until then.

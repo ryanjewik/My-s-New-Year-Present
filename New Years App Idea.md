@@ -45,12 +45,12 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 - [x] Placeholder screens for everything below, marked "coming soon"
 - [x] Photo uploads: code, Lambda 1 and Terraform. One dialog everywhere, four photos at a time, with progress along the top of every page
 - [x] AWS photo storage, with the 12 Wrapped photos uploaded
-- [ ] Put the site online
+- [x] Put the site online, on its own address
 - [x] Visit queue: plan several, and the countdown follows the soonest
 - [x] Bucket list and its home screen widget
 - [x] Timeline: photos on the branch by event or day, albums, captions and full-size saving
 - [x] Map: pins from photo locations, and events placed by hand
-- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named (double-click), grouped, locked, copied and pasted, picked several at a time (hold and drag) and swiped away. Groups resize, turn and flip as one, and a change log for each page can take it back to any point
+- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named (double-click), grouped, locked, copied and pasted, picked several at a time (hold and drag) and swiped away. Groups resize, turn and flip as one, and a change log for each page and for the whole book can take it back to any point, removed pages included. You see each other's cursor while you're both there
 - [x] Sticker maker: Lambda 2, live on AWS
 
 ### Stack
@@ -59,9 +59,10 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 |---|---|
 | Frontend | React + TypeScript (Vite) |
 | Database and logins | Neon (Postgres), with sign-ups turned off |
-| Live scrapbook editing | Checking for changes every 5 seconds |
+| Live scrapbook editing | AWS AppSync Events for cursors and "something changed", with a check every 5 seconds as a backup |
 | Map | MapLibre with free OpenFreeMap tiles, in our own colors |
 | Photo and sticker files | Private S3 bucket |
+| Hosting | Static files in a private S3 bucket, served by CloudFront |
 | Signed upload/download links | A small AWS Lambda (TypeScript) |
 | Background removal | A second Lambda running the ISNet model (TypeScript) |
 
@@ -123,7 +124,7 @@ First draft of how it picks items (details to flesh out):
 | `wrapped_slides` | Wrapped slides in order, hidden from her until `unlock_at` |
 | `scrapbook_pages` | Page order, name, color, background, lock and group |
 | `scrapbook_groups` | Named groups. With a `page_id` they hold layers on that page, without one they hold pages |
-| `page_changes` | The change log: who did what to each page, and enough to take it back. Entries are only ever added |
+| `page_changes` | The change log: who did what to each page or to the whole book, and enough to take it back. Entries are only ever added |
 | `page_items` | Each photo, sticker, text box or drawing on a page |
 | `bucket_list_items` | Things we want to do, with importance and an optional target date |
 
@@ -150,10 +151,10 @@ One private bucket, with "Block all public access" on:
 | File | Photos | Stickers |
 |---|---|---|
 | `media/{id}/original` | Untouched upload, for download | Full-size transparent PNG |
-| `media/{id}/display` | JPEG, about 2048px | WebP, up to 1200px |
-| `media/{id}/thumb` | JPEG, about 400px | WebP, up to 400px |
+| `media/{id}/display` | WebP, about 2048px | WebP, up to 1200px |
+| `media/{id}/thumb` | WebP, about 400px | WebP, up to 400px |
 
-- The browser makes the smaller versions. Read the date and location from the original **before** resizing, because resizing removes them.
+- The browser makes the smaller versions. Safari can't make WebP, so photos added from an iPhone get JPEG ones instead. Read the date and location from the original **before** resizing, because resizing removes them.
 - She has an iPhone, so test uploads and sticker making in Safari on an iPhone before the reveal.
 - iPhone HEIC photos need converting for the display and thumbnail versions, since most browsers other than Safari can't show them.
 - Turn on versioning, so an accidental overwrite or delete can be undone.

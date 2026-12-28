@@ -1,5 +1,7 @@
 // Draws the sakura artwork as SVG files in public/. Run: npm run sakura
 // The random numbers are seeded, so the same settings always give the same tree.
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { writeFileSync } from "node:fs";
 
 function seeded(seed) {
@@ -226,9 +228,14 @@ const across = tree({
 const single = (id, box) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${defs}<use href="#${id}"/></svg>\n`;
 const petal = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -27 28 27"><defs><linearGradient id="p" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e764ae"/><stop offset=".55" stop-color="#f9bfd9"/><stop offset="1" stop-color="#fff0f6"/></linearGradient></defs><path d="${PETAL}" fill="url(#p)"/></svg>\n`;
 
+// The timeline's branch becomes a picture. As a vector, its 700 shapes were redrawn on every frame of a scroll.
+// Its width has to be a whole number of pixels, or a seam shows where it repeats.
+const { size: bytes } = await sharp(Buffer.from(across), { density: 220 }).resize(2100, 1140, { fit: "fill" }).webp({ quality: 76, alphaQuality: 80 })
+  .toFile(fileURLToPath(new URL("../public/sakura-branch.webp", import.meta.url)));
+console.log(`sakura-branch.webp  ${Math.round(bytes / 1024)} KB`);
+
 for (const [name, svg] of Object.entries({
   "sakura-corner": corner,
-  "sakura-branch": across,
   blossom: single("f2", "-28 -28 56 56"),
   petal,
 })) {

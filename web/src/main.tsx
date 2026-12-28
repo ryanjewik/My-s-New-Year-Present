@@ -21,19 +21,30 @@ import { RouterProvider } from "react-router/dom";
 import { App } from "./App";
 import { BucketList } from "./pages/BucketList";
 import { Home } from "./pages/Home";
-import { Scrapbook } from "./scrapbook/Scrapbook";
-import { Timeline } from "./pages/Timeline";
-import { Wrapped } from "./wrapped/Wrapped";
+import { Loading } from "./pages/Loading";
+
+// Each page's code loads when it's needed, so the first one opens sooner
+const pages = {
+  wrapped: async () => ({ Component: (await import("./wrapped/Wrapped")).Wrapped }),
+  timeline: async () => ({ Component: (await import("./pages/Timeline")).Timeline }),
+  scrapbook: async () => ({ Component: (await import("./scrapbook/Scrapbook")).Scrapbook }),
+};
+// The rest follow once the browser has nothing better to do, so opening them is still instant
+window.addEventListener("load", () => {
+  const whenIdle = window.requestIdleCallback ?? ((start: () => void) => setTimeout(start, 1500));
+  whenIdle(() => Object.values(pages).forEach((load) => void load().catch(() => {})));
+});
 
 // Pages have to be listed here, not inside App, for the animation between them to work.
 const router = createBrowserRouter([
   {
     element: <App />,
+    HydrateFallback: () => <Loading />,
     children: [
       { path: "/", element: <Home /> },
-      { path: "/wrapped", element: <Wrapped /> },
-      { path: "/timeline", element: <Timeline /> },
-      { path: "/scrapbook", element: <Scrapbook /> },
+      { path: "/wrapped", lazy: pages.wrapped },
+      { path: "/timeline", lazy: pages.timeline },
+      { path: "/scrapbook", lazy: pages.scrapbook },
       { path: "/bucket-list", element: <BucketList /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

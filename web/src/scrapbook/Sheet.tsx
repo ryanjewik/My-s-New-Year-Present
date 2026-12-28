@@ -2,6 +2,7 @@ import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useStat
 import { art } from "./art";
 import { type Box, type BookPage, type Content, type PageItem, type Point, type Stroke, PAGE, frameAround, inLayers, isFree, moveAll, pinchAll, scaleBy, stretch, toPath, transformAll, turnBy } from "./geometry";
 import { ShapeArt } from "./shapes";
+import type { Guest } from "./useTogether";
 
 export const fonts: Record<string, { label: string; family: string }> = {
   hand: { label: "Neat", family: "Mali, cursive" },
@@ -58,6 +59,8 @@ interface Props {
   items: PageItem[];
   urls: Record<string, string>;
   actions?: Actions;
+  /** The other person, if they're pointing at this page */
+  guest?: Guest;
   /** Set while drawing. Everything else is off until it's done. */
   drawing?: { pen: Pen; strokes: Stroke[]; onStroke: (stroke: Stroke) => void };
 }
@@ -66,7 +69,7 @@ interface Props {
 const WOBBLE = 8;
 const across = (n: number) => `${(n / PAGE.width) * 100}cqw`;
 
-export function Sheet({ page, items, urls, actions, drawing }: Props) {
+export function Sheet({ page, items, urls, actions, guest, drawing }: Props) {
   const sheet = useRef<HTMLDivElement>(null);
   /** Where things are while they're being moved, and the frame around them */
   const [draft, showDraft] = useState<{ boxes: Record<string, Box>; frame: Box } | null>(null);
@@ -244,6 +247,16 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
           </svg>
         )}
       </div>
+      {guest?.cursor && (
+        <div
+          className={`guest ${guest.cursor.idle ? "idle" : ""}`}
+          style={{ left: `${(guest.cursor.x / PAGE.width) * 100}%`, top: `${(guest.cursor.y / PAGE.height) * 100}%`, "--color": guest.person.color } as CSSProperties}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 24 24"><path d="M4 2L20 12L12.5 13.5L9 21Z" /></svg>
+          <span>{guest.person.display_name}</span>
+        </div>
+      )}
       {frame && (
         <div
           className={`frame ${free.length === 0 ? "locked" : ""}`}

@@ -66,6 +66,16 @@ describe("who gets in", () => {
   });
 });
 
+it("lets only members onto the live line", async () => {
+  const live = await import("./live");
+  const ask = async (authorizationToken: string) => (await live.handler({ authorizationToken } as never, {} as never, () => {}) as { isAuthorized: boolean }).isAuthorized;
+  expect(await ask(await sign())).toBe(true);
+  expect(await ask(forged)).toBe(false);
+  expect(await ask(await sign({ expires: "-1m" }))).toBe(false);
+  member = false;
+  expect(await ask(await sign())).toBe(false);
+});
+
 describe("uploads", () => {
   it("gives three links under one new ID, tied to the file type", async () => {
     const { status, body } = await post("/uploads", photo, await sign());
@@ -90,6 +100,7 @@ describe("downloads", () => {
     const { body } = await post("/downloads", { ids: [KNOWN, HIDDEN], size: "display" }, token);
     expect(Object.keys(body.urls)).toEqual([KNOWN]);
     expect(new URL(body.urls[KNOWN]).pathname).toBe(`/media/${KNOWN}/display`);
+    expect(new URL(body.urls[KNOWN]).searchParams.get("response-cache-control")).toContain("immutable");
     expect(seen[0]!.auth).toBe(`Bearer ${token}`);
   });
 

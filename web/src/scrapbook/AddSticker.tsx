@@ -3,7 +3,7 @@ import { type Media, type TripEvent, everyPhoto, findPhotos } from "../lib/media
 import { forgetFailure, makeSticker } from "../lib/stickers";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Modal } from "../pages/Modal";
-import type { useMedia } from "../pages/Timeline";
+import type { useMedia } from "../lib/library";
 import { Icon } from "./controls";
 import { Filters, PhotoMonths } from "./PhotoMonths";
 

@@ -8,8 +8,12 @@ export const neon = url
     createClient(url, { auth: { url: `${location.origin}/neon-auth` } })
   : null;
 
+/** Where photo links are kept until the tab closes */
+export const LINKS = "photo-links";
+
 export async function signOut() {
   await neon?.auth.signOut();
+  sessionStorage.removeItem(LINKS);
   // A full reload, so nothing remembered is left for whoever signs in next
   location.assign("/");
 }

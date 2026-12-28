@@ -21,8 +21,13 @@ variable "neon_url" {
   type        = string
 }
 
+variable "domain" {
+  description = "The site's address, without https:// or www. Buy it in Route 53 first."
+  type        = string
+}
+
 variable "site_origins" {
-  description = "Addresses the app is served from. Only these can upload or fetch photos."
+  description = "Extra addresses the app is served from, for developing. The live site is always allowed."
   type        = list(string)
   default     = ["http://localhost:5173"]
 }

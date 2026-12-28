@@ -160,7 +160,7 @@ legend { margin-bottom: 0.4rem; padding: 0; font-size: 0.9rem; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .tile { padding: 0.75rem 0.75rem 0.5rem; display: grid; gap: 0.8rem; justify-items: center; font-family: var(--hand); font-weight: 600; font-size: 1.1rem; }
 .mini-branch, .mini-page { position: relative; width: 100%; height: 5.5rem; overflow: hidden; }
-.mini-branch { background: var(--page) url(/sakura-branch.svg) 35% 50% / auto 175%; }
+.mini-branch { background: var(--page) url(/sakura-branch.webp) 35% 50% / auto 175%; }
 .mini-branch i, .mini-page i { position: absolute; width: 1.7rem; height: 2rem; border: 3px solid #fff; border-bottom-width: 8px; background: #ddd5c5; box-shadow: 0 1px 3px rgb(51 33 15 / 30%); }
 .mini-branch i:nth-child(1) { left: 12%; top: 8%; rotate: -5deg; }
 .mini-branch i:nth-child(2) { left: 42%; bottom: 7%; rotate: 4deg; }
@@ -177,7 +177,8 @@ legend { margin-bottom: 0.4rem; padding: 0; font-size: 0.9rem; }
 .bucket-widget p { padding: 0.5rem 0 0.75rem; }
 .bucket-widget .stamp { position: absolute; top: 1.5rem; right: 1.1rem; }
 .bucket-items { display: grid; }
-.bucket-items li { min-height: 3rem; padding: 0.55rem 0; display: grid; grid-template-columns: 1.3rem 1fr auto; gap: 0.7rem; align-items: center; border-top: 1px solid rgb(51 33 15 / 15%); line-height: 1.25; }
+.avatar { flex: none; width: 1.35rem; height: 1.35rem; display: inline-grid; place-content: center; border-radius: 50%; color: var(--ink); font-family: var(--type); font-size: 0.72rem; font-weight: 800; line-height: 1; }
+.bucket-items li { min-height: 3rem; padding: 0.55rem 0; display: grid; grid-template-columns: 1.3rem 1fr auto auto; gap: 0.7rem; align-items: center; border-top: 1px solid rgb(51 33 15 / 15%); line-height: 1.25; }
 .box { position: relative; z-index: 1; width: 1.3rem; height: 1.3rem; padding: 0; border: 2px solid var(--ink); border-radius: 4px; background: none; transition: background 150ms, transform 180ms var(--ease); }
 /* A finger-sized area around the small box */
 .box::before { content: ""; position: absolute; inset: -0.75rem; }
@@ -228,6 +229,7 @@ dialog.viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none;
 .viewer .photo { max-width: min(calc(100vw - 3.4rem), 60rem); max-height: calc(100dvh - 14rem); }
 .viewer .waiting { width: 70vw; background: var(--page); }
 .viewer figcaption { height: auto; padding: 0.7rem 0 0.8rem; font-size: 1.05rem; }
+.added-by { margin-top: 0.9rem; display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
 .viewer-bar { width: min(100%, 26rem); display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 1rem; }
 .viewer-bar .button { padding-inline: 0; text-align: center; }
 .viewer .close { border: 0; padding: 0; }
@@ -253,7 +255,7 @@ dialog.viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none;
 .timeline { max-width: none; min-height: var(--screen); gap: 1rem; }
 .branch-scroll { flex: 1; min-height: 26rem; margin: 0 -1.25rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .branch-scroll::-webkit-scrollbar { display: none; }
-.branch-scroll ol { position: relative; height: 100%; min-height: 26rem; min-width: 100%; width: calc(var(--count) * 8.5rem + 5rem); padding: 0 2.5rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: url(/sakura-branch.svg) 0 50% / auto 30rem repeat-x; }
+.branch-scroll ol { position: relative; height: 100%; min-height: 26rem; min-width: 100%; width: calc(var(--count) * 8.5rem + 5rem); padding: 0 2.5rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: url(/sakura-branch.webp) 0 50% / auto 30rem repeat-x; }
 .branch-scroll li { position: relative; }
 .branch-scroll li::before { content: ""; position: absolute; left: 50%; width: 5px; height: 3.2rem; border-radius: 3px; background: linear-gradient(90deg, #8a5a34, var(--brown)); }
 .branch-scroll .above::before { bottom: 50%; rotate: 9deg; }
@@ -320,7 +322,7 @@ dialog.viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none;
 .scrapbook h1 { font-size: 1.6rem; }
 .first-page { display: grid; gap: 1.25rem; justify-items: center; }
 .book-bar { align-self: center; display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
-.book-bar span { min-width: 6.6rem; text-align: center; }
+.book-bar > span { min-width: 6.6rem; text-align: center; }
 .round { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-content: center; border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); }
 .round:disabled { opacity: 0.4; cursor: default; }
 .round svg { width: 1.4rem; }
@@ -494,8 +496,11 @@ dialog.viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none;
 .changes h3 { margin: 0.6rem 0 0.2rem; font-size: 1rem; }
 .changes li:first-child h3 { margin-top: 0; }
 .loading-more { padding: 0.8rem 0.5rem; font-size: 0.85rem; opacity: 0.75; }
-.change { width: 100%; padding: 0.5rem; display: grid; grid-template-columns: 0.7rem 1fr; gap: 0.6rem; border: 0; border-radius: 3px; background: none; text-align: left; line-height: 1.3; }
+.change { width: 100%; padding: 0.5rem; display: grid; grid-template-columns: 1.35rem 1fr; gap: 0.6rem; border: 0; border-radius: 3px; background: none; text-align: left; line-height: 1.3; }
 .change[aria-pressed="true"] { background: #fbe0ec; }
+.scopes { margin: 0; }
+.bring-back { margin: 0 0 0.4rem 2.45rem; padding: 0.45rem 0.9rem; font-size: 0.85rem; }
+.change b { font-weight: 800; }
 .change i { width: 0.7rem; height: 0.7rem; margin-top: 0.25rem; border-radius: 50%; background: rgb(51 33 15 / 25%); }
 .change span { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
 .change small { display: block; opacity: 0.7; }
@@ -539,6 +544,17 @@ body:has(.drag-ghost) .tray { opacity: 0.15; }
 .stretched { transform-origin: 0 0; }
 .item.selected { outline: 1.5px solid rgb(194 47 128 / 55%); outline-offset: 1px; }
 .item.selected.locked { outline-color: rgb(51 33 15 / 35%); }
+/* The other person's cursor. It glides, because its position only arrives a few times a second. */
+.guest { position: absolute; z-index: 3; display: flex; pointer-events: none; transition: left 130ms linear, top 130ms linear, opacity 400ms; }
+.guest svg { width: 1.5rem; height: 1.5rem; margin: -0.1rem 0 0 -0.2rem; filter: drop-shadow(0 1px 2px rgb(51 33 15 / 40%)); }
+.guest path { fill: var(--color); stroke: #fffdf8; stroke-width: 1.8; stroke-linejoin: round; }
+.guest span { align-self: end; margin: 1.1rem 0 0 -0.4rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color); color: var(--ink); font-size: 0.75rem; font-weight: 800; }
+.guest.idle { opacity: 0.35; }
+/* Shows they're here, and goes to their page */
+.together { position: absolute; top: 1.1rem; right: 1.25rem; min-height: 2.5rem; padding: 0 0.8rem 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; border: 0; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-size: 0.8rem; animation: arrive 260ms var(--ease) both; }
+.together .avatar { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; }
+/* On a phone there's only room for who, not where */
+@media (max-width: 30rem) { .together { padding: 0 0.45rem; } .together > :last-child { display: none; } }
 /* Around whatever's selected. It sits over the page, so its handles are never cut off at the edge. */
 .frame { position: absolute; z-index: 2; outline: 2px dashed #c22f80; outline-offset: 3px; pointer-events: none; }
 .frame.locked { outline-color: rgb(51 33 15 / 45%); }
@@ -627,6 +643,17 @@ ul.bucket-items:first-child > :first-child { border-top: 0; }
   .home .wrapped-card { width: 19rem; justify-self: center; }
   .home .sakura { width: 26vw; max-width: 24rem; }
   .login { min-height: 100dvh; }
+}
+
+/* Wide enough for the sakura to hang beside the page instead of over it, so the tiles can stack up to the top */
+@media (min-width: 96rem) {
+  .home .leaf:nth-of-type(3) { padding-top: 0; }
+  .tiles { grid-template-columns: 1fr; gap: 1.5rem; }
+  .tile { font-size: 1.3rem; }
+  .mini-branch, .mini-page { height: 9.2rem; }
+  .mini-branch i, .mini-page i { width: 3.4rem; height: 4rem; border-width: 5px; border-bottom-width: 15px; }
+  .mini-page i { width: 4.4rem; height: 5.2rem; }
+  .mini-page img { width: 4.6rem; }
 }
 
 /* Wrapped -------------------------------------------------------------------------- */
