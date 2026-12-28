@@ -53,16 +53,15 @@ export async function sampleUpload(file: File, { onPreview, onProgress }: Upload
   }
   const { id } = await demo.media.add({ original_filename: file.name, created_at: new Date().toISOString() });
   uploaded.set(id, URL.createObjectURL(file));
-  return { takenAt: null, lat: null, lng: null };
+  return { id, takenAt: null, lat: null, lng: null };
 }
 
 /** Pretends to cut out a photo. The first sample photo has nothing to cut out. */
-export async function sampleSticker(source: Media | File): Promise<{ sticker: Media }> {
-  const id = source instanceof File ? null : source.id;
+export async function sampleSticker(id: string): Promise<{ sticker: Media }> {
   await new Promise((resolve) => setTimeout(resolve, 1200));
   if (id === "sample-0") throw Object.assign(new Error("Pretend failure"), { status: 422 });
   const sticker = await demo.media.add({ kind: "sticker", source_media_id: id, on_timeline: false, width: 200, height: 260, original_filename: "sample sticker.png", created_at: new Date().toISOString() });
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" width="200" height="260"><circle cx="100" cy="70" r="66" fill="#c98a5b"/><path d="M8 256Q10 130 100 130T192 256Z" fill="${shades[(Number(id?.split("-")[1]) || 0) % 5]}"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" width="200" height="260"><circle cx="100" cy="70" r="66" fill="#c98a5b"/><path d="M8 256Q10 130 100 130T192 256Z" fill="${shades[(Number(id.split("-")[1]) || 0) % 5]}"/></svg>`;
   uploaded.set(sticker.id, `data:image/svg+xml,${encodeURIComponent(svg)}`);
   return { sticker };
 }

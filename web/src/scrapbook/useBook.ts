@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { type DataSource, type Table, getData } from "../lib/data";
 import { useRows } from "../lib/useRows";
+import { play } from "../lib/sounds";
 import { type BookPage, type PageItem, inLayers, moveAll } from "./geometry";
 import { type Group, type Member, copyMembers, gather, insertAt, nudge, renumber, wholeGroup } from "./groups";
 import { type Op, type Step, type TableName, applied, changing, invert, isEmpty } from "./history";
@@ -120,6 +121,9 @@ export function useBook() {
     const step = ops.filter((op) => !isEmpty(op));
     if (step.length === 0) return true;
     const done = { summary, step };
+    const isNew = step.some((op) => op.kind === "add" && op.table !== "groups");
+    if (isNew) play("place");
+    else if (step.some((op) => op.kind === "remove" && op.table !== "groups")) play("remove");
     past.current = [...past.current, done].slice(-MOST_UNDOS);
     future.current = [];
     recount();

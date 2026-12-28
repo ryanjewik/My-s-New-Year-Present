@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { play } from "../lib/sounds";
 
 /** A dialog that's open for as long as it's on the page. */
 export function Modal({ title, onClose, wide = false, children }: {
@@ -11,7 +12,11 @@ export function Modal({ title, onClose, wide = false, children }: {
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    return () => element.close();
+    play("open");
+    return () => {
+      element.close();
+      play("close");
+    };
   }, []);
 
   return (

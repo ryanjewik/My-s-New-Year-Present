@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { usePeople } from "../lib/people";
 import { Avatar } from "../pages/Avatar";
 import type { BookPage } from "./geometry";
+import { Icon } from "./controls";
 import { type PageChange, condense, goneSince } from "./pageLog";
 
 /** The entry for how a page was before anything in the log */
@@ -15,6 +16,9 @@ export function dayOf(change: PageChange): string {
   if (sameDay(date, new Date(today.getTime() - 86_400_000))) return "Yesterday";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
+
+/** Going back to an earlier point is a change too, and stands out in the list */
+const isReturn = (change: PageChange) => change.summary.startsWith("Went back to");
 
 export type Scope = "page" | "book";
 
@@ -83,12 +87,12 @@ export function Changes({ scope, onScope, pages, onBringBack, changes, isAll, fa
             return (
               <li key={change.id}>
                 {newDay && <h3>{day}</h3>}
-                <button className="change" aria-pressed={isOn} onClick={() => onShow(i === 0 ? null : change.id)}>
+                <button className={`change ${isReturn(change) ? "return" : ""}`} aria-pressed={isOn} onClick={() => onShow(i === 0 ? null : change.id)}>
                   {person ? <Avatar person={person} /> : <i aria-hidden="true" />}
                   <span>
                     {person && <b>{person.display_name} </b>}
                     {person ? change.summary[0]!.toLowerCase() + change.summary.slice(1) : change.summary}{count > 1 && ` (${count} times)`}
-                    <small>{[timeOf(change), i === 0 && "now"].filter(Boolean).join(", ")}</small>
+                    <small>{isReturn(change) && <Icon d="M8 13H20A6 6 0 0 1 20 25H12M8 13L13 8M8 13L13 18" />}{[timeOf(change), i === 0 && "now"].filter(Boolean).join(", ")}</small>
                   </span>
                 </button>
                 {scope === "book" && goneSince(change, pages).length > 0 && (

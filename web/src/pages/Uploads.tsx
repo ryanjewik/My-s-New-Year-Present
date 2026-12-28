@@ -1,5 +1,6 @@
 import { type CSSProperties, type ChangeEvent, useEffect, useRef } from "react";
 import { canStorePhotos } from "../lib/photos";
+import { play } from "../lib/sounds";
 import { addUploads, clearUploads, retryUploads, showUploads, useUploads } from "../lib/uploads";
 import { Modal } from "./Modal";
 
@@ -18,6 +19,12 @@ export function Uploads() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
+
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && added > 0) play("ready");
+    wasBusy.current = busy;
+  }, [busy, added]);
 
   // Once everything is in, say so for a moment, then tidy up
   useEffect(() => {

@@ -105,6 +105,11 @@ export function findPhotos(photos: Media[], { month, event, unusedOnly }: PhotoF
   );
 }
 
+const AN_HOUR = 60 * 60 * 1000;
+/** Photos added in the last hour, the latest first. Otherwise an old photo would be hard to find right after uploading it. */
+export const justAdded = (photos: Media[], now: Date) =>
+  photos.filter((photo) => now.getTime() - Date.parse(photo.created_at) < AN_HOUR).sort((a, b) => b.created_at.localeCompare(a.created_at));
+
 /** Photos by month, newest first, with undated ones at the end. */
 export function byMonth(photos: Media[]): { month: string; photos: Media[] }[] {
   const months = new Map<string, Media[]>();

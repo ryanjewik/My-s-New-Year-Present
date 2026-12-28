@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { UnreadablePhoto, makeCopies } from "./images";
+import { UnreadablePhoto } from "./images";
 import type { Media } from "./media";
 import { isDemo, neon } from "./neon";
-import { askLambda, photoUrls } from "./photos";
+import { addPhoto, askLambda, photoUrls } from "./photos";
+import { play } from "./sounds";
 import { reloadRows } from "./useRows";
 
 const stickersUrl = import.meta.env.VITE_STICKERS_URL;
@@ -28,18 +29,23 @@ function set(next: Making[]) {
 }
 export const forgetFailure = (key: string) => set(making.filter((one) => one.key !== key));
 
-const toBase64 = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve((reader.result as string).split(",")[1]!);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+/** Files that are already with our photos, so trying again doesn't add them twice */
+const added = new WeakMap<File, string>();
+
+/** Puts a file with our photos, like any other upload, and returns its ID. */
+async function keep(file: File): Promise<string> {
+  const known = added.get(file);
+  if (known) return known;
+  const { id } = await addPhoto(file, { onPreview: () => {}, onProgress: () => {} });
+  added.set(file, id);
+  reloadRows();
+  return id;
+}
 
 async function cut(source: Media | File): Promise<Media> {
-  if (import.meta.env.DEV && isDemo) return (await (await import("./demo")).sampleSticker(source)).sticker;
-  const body = source instanceof File ? { image: await toBase64((await makeCopies(source)).display), name: source.name } : { mediaId: source.id };
-  return (await askLambda<{ sticker: Media }>(stickersUrl, body)).sticker;
+  const mediaId = source instanceof File ? await keep(source) : source.id;
+  if (import.meta.env.DEV && isDemo) return (await (await import("./demo")).sampleSticker(mediaId)).sticker;
+  return (await askLambda<{ sticker: Media }>(stickersUrl, { mediaId })).sticker;
 }
 
 function reasonFor(error: unknown): string {
@@ -50,7 +56,7 @@ function reasonFor(error: unknown): string {
 
 /**
  * Removes the background from one of our photos, or from a file, and saves the result as a sticker.
- * A file is only used for this. It isn't added to our photos.
+ * A file is added to our photos first, so it's in the gallery and on the timeline too.
  */
 export async function makeSticker(source: Media | File): Promise<{ sticker: Media } | { error: string; key: string }> {
   const key = `making-${nextKey++}`;
@@ -59,6 +65,7 @@ export async function makeSticker(source: Media | File): Promise<{ sticker: Medi
   try {
     const sticker = await cut(source);
     forgetFailure(key);
+    play("ready");
     reloadRows();
     return { sticker };
   } catch (failure) {

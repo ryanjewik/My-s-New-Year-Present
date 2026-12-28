@@ -10,6 +10,8 @@ const Bucket = process.env.BUCKET!;
 
 const UPLOAD_SECONDS = 10 * 60;
 const DOWNLOAD_SECONDS = 60 * 60;
+/** The song that plays in Wrapped. See the README for how to put it there. */
+const SONG = "music/wrapped.m4a";
 const MAX_IDS = 200;
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -42,6 +44,7 @@ export async function handler(event: LambdaFunctionURLEvent): Promise<APIGateway
   try {
     if (event.rawPath === "/uploads") return await uploads(token, body);
     if (event.rawPath === "/downloads") return await downloads(token, body);
+    if (event.rawPath === "/song") return await song(token);
     return refuse(404, "Not found.");
   } catch (error) {
     console.error(error);
@@ -70,6 +73,13 @@ async function uploads(token: string, { originalType, smallType }: Record<string
     link("thumb", smallType),
   ]);
   return reply(200, { id, urls: { original, display, thumb } });
+}
+
+/** A link to the song for Wrapped. */
+async function song(token: string) {
+  if (!(await isMember(token))) return refuse(403, "This is a private site.");
+  const command = new GetObjectCommand({ Bucket, Key: SONG, ResponseContentType: "audio/mp4", ResponseCacheControl: "private, max-age=86400" });
+  return reply(200, { url: await getSignedUrl(s3, command, { expiresIn: DOWNLOAD_SECONDS }) });
 }
 
 /** Links for the photos this person is allowed to see. Unknown IDs are left out. */

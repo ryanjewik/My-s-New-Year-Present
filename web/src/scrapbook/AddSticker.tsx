@@ -5,6 +5,7 @@ import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Modal } from "../pages/Modal";
 import type { useMedia } from "../lib/library";
 import { Icon } from "./controls";
+import { FingerScroll } from "./FingerScroll";
 import { Filters, PhotoMonths } from "./PhotoMonths";
 
 type Step =
@@ -59,7 +60,7 @@ export function AddSticker({ media, events, onPlace, onClose }: {
 
       {step.name === "choose" && (
         <>
-          <p>Pick a photo and we'll cut out whoever, or whatever, is in it.</p>
+          <p>Pick a photo and we'll cut out whoever, or whatever, is in it. Anything you upload is added to our photos too.</p>
           <div className="choices">
             <button className="blue" onClick={() => picker.current?.click()}><Icon d="M16 21V6M9 13L16 6L23 13M6 20V27H26V20" />Upload a photo</button>
             <button className="pink" onClick={() => setStep({ name: "gallery" })}><Icon d="M5 6H27V26H5ZM5 21L12 14L19 21L22 18L27 23M21 11v.01" />Choose from our photos</button>
@@ -71,7 +72,7 @@ export function AddSticker({ media, events, onPlace, onClose }: {
       {step.name === "gallery" && (
         <>
           <Filters photos={photos} events={events} filter={filter} onFilter={setFilter} unusedLabel="Not a sticker yet" />
-          <div className="sticker-photos">
+          <FingerScroll className="sticker-photos">
             {media.rows === null ? <p>{media.failed ? "Couldn't load your photos. Refresh to try again." : "Loading photos..."}</p>
               : found.length === 0 ? <p>{photos.length ? "No photos match." : "No photos yet."}</p>
               : (
@@ -79,7 +80,7 @@ export function AddSticker({ media, events, onPlace, onClose }: {
                   {(photo, label, picture) => <button key={photo.id} className="tray-item" aria-label={label} onClick={() => setStep({ name: "photo", source: photo })}>{picture}</button>}
                 </PhotoMonths>
               )}
-          </div>
+          </FingerScroll>
           <div className="row"><button className="button quiet" onClick={() => setStep({ name: "choose" })}>Back</button></div>
         </>
       )}

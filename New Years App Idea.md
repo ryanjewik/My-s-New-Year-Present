@@ -50,7 +50,8 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 - [x] Bucket list and its home screen widget
 - [x] Timeline: photos on the branch by event or day, albums, captions and full-size saving
 - [x] Map: pins from photo locations, and events placed by hand
-- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named (double-click), grouped, locked, copied and pasted, picked several at a time (hold and drag) and swiped away. Groups resize, turn and flip as one, and a change log for each page and for the whole book can take it back to any point, removed pages included. You see each other's cursor while you're both there
+- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named (double-click), grouped, locked, copied and pasted, picked several at a time (hold and drag) and swiped away. Groups resize, turn and flip as one, and a change log for each page and for the whole book can take it back to any point, removed pages included. You see each other's cursor while you're both there. On phones, menus close when you open another one, tap away or swipe
+- [x] Sound effects, made in the browser with no files to load, and a song that plays through Wrapped. Each has its own mute button
 - [x] Sticker maker: Lambda 2, live on AWS
 
 ### Stack

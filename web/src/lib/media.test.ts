@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Media, type TripEvent, dayOf, groupPhotos, byMonth, everyPhoto, findPhotos } from "./media";
+import { type Media, type TripEvent, dayOf, groupPhotos, byMonth, everyPhoto, findPhotos, justAdded } from "./media";
 
 const photo = (id: string, taken_at: string | null, extra: Partial<Media> = {}): Media => ({
   id, kind: "photo", uploaded_by: null, source_media_id: null, event_id: null, original_filename: `${id}.jpg`, width: 4, height: 3, taken_at,
@@ -49,6 +49,11 @@ it("places a group where its photos were, unless someone moved it", () => {
 describe("finding photos", () => {
   const make = (id: string, taken_at: string | null, event_id: string | null = null) => ({ id, taken_at, event_id, created_at: "2026-12-28T00:00:00Z" }) as Media;
   const photos = [make("a", "2026-09-06T10:00:00"), make("b", "2026-10-31T23:30:00", "e"), make("c", null), make("d", "2026-10-02T09:00:00")];
+  it("puts photos from the last hour first, the latest at the top", () => {
+    const added = ["10:00", "11:30", "11:50"].map((time) => ({ id: time, created_at: `2026-12-28T${time}:00Z` }) as Media);
+    expect(justAdded(added, new Date("2026-12-28T12:00:00Z")).map((photo) => photo.id)).toEqual(["11:50", "11:30"]);
+  });
+
   const find = (filter: object, used: string[] = []) => findPhotos(photos, { ...everyPhoto, ...filter }, new Set(used)).map((photo) => photo.id).join("");
 
   it("sorts them into months, newest first and undated last", () => {

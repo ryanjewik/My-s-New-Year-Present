@@ -8,10 +8,12 @@ import type { useMedia } from "../lib/library";
 import { AddSticker } from "./AddSticker";
 import { art } from "./art";
 import { Icon } from "./controls";
+import { FingerScroll } from "./FingerScroll";
 import { type PageItem, type Point, PAGE } from "./geometry";
 import { byLastUsed } from "./lastUsed";
 import { Filters, PhotoMonths } from "./PhotoMonths";
 import { ShapeArt, shapes } from "./shapes";
+import { useSwipeAway } from "./useSwipeAway";
 
 /** Where something was dropped. Missing means it was tapped, so it goes in the middle. */
 export type Spot = (Point & { pageId: string }) | undefined;
@@ -24,14 +26,22 @@ function spotAt(x: number, y: number): Spot {
   return { pageId: sheet.dataset.page!, x: ((x - edge.left) / edge.width) * PAGE.width, y: ((y - edge.top) / edge.height) * PAGE.height };
 }
 
-const HOLD = 260;
+/** How long a finger has to rest on something to pick it up */
+const HOLD = 350;
+/** Moving less than this still counts as resting, or tapping */
+const STILL = 8;
 
-/** Drag it onto a page, or just tap it. With `hold`, a finger has to rest on it first, so the list around it can scroll. */
+/**
+ * Drag it onto a page, or just tap it. With `hold`, a finger has to rest on it first, so the list around it can scroll.
+ * Without it, a finger can also pull it straight up.
+ */
 function Draggable({ label, hold = false, onPlace, children }: { label: string; hold?: boolean; onPlace: (spot: Spot) => void; children: ReactNode }) {
   const button = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const from = useRef<Point | null>(null);
   const dragged = useRef(false);
+  /** The finger was scrolling, so letting go isn't a tap */
+  const scrolled = useRef(false);
   const [at, setAt] = useState<Point | null>(null);
 
   // Once something is picked up, moving a finger shouldn't scroll. React can't do this: its touch handlers aren't allowed to.
@@ -48,22 +58,30 @@ function Draggable({ label, hold = false, onPlace, children }: { label: string; 
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     from.current = { x: event.clientX, y: event.clientY };
-    dragged.current = false;
+    dragged.current = scrolled.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (hold && event.pointerType !== "mouse") {
+    if (event.pointerType !== "mouse") {
       const { x, y } = from.current;
       timer.current = setTimeout(() => {
         dragged.current = true;
+        navigator.vibrate?.(12);
         setAt({ x, y });
       }, HOLD);
     }
   }
   function onPointerMove(event: PointerEvent) {
     if (!from.current) return;
-    // On a phone the browser takes over to scroll the tray, and the other direction drags
-    if (Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) > 8) {
-      dragged.current = true;
+    const [across, down] = [event.clientX - from.current.x, event.clientY - from.current.y];
+    if (!dragged.current && Math.hypot(across, down) > STILL) {
       clearTimeout(timer.current);
+      if (event.pointerType === "mouse" || (!hold && -down > Math.abs(across))) {
+        dragged.current = true;
+      } else {
+        // Moving before it's picked up means scrolling
+        scrolled.current = true;
+        from.current = null;
+        return;
+      }
     }
     if (dragged.current) setAt({ x: event.clientX, y: event.clientY });
   }
@@ -71,7 +89,7 @@ function Draggable({ label, hold = false, onPlace, children }: { label: string; 
     clearTimeout(timer.current);
     const spot = dragged.current ? spotAt(event.clientX, event.clientY) : undefined;
     // Held but never moved: that's just a slow tap
-    const still = from.current && Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) < 8;
+    const still = from.current && Math.hypot(event.clientX - from.current.x, event.clientY - from.current.y) < STILL;
     from.current = null;
     setAt(null);
     if (still) dragged.current = false;
@@ -96,8 +114,8 @@ function Draggable({ label, hold = false, onPlace, children }: { label: string; 
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onClick={() => {
-          if (!dragged.current) onPlace(undefined);
-          dragged.current = false;
+          if (!dragged.current && !scrolled.current) onPlace(undefined);
+          dragged.current = scrolled.current = false;
         }}
       >
         {children}
@@ -110,9 +128,10 @@ function Draggable({ label, hold = false, onPlace, children }: { label: string; 
 const Hint = ({ children }: { children: ReactNode }) => <small className="tray-hint">{children}</small>;
 
 /** The menu that opens from Draw. */
-export function DrawTray({ onPen, onShape }: { onPen: () => void; onShape: (name: string, spot: Spot) => void }) {
+export function DrawTray({ onPen, onShape, onClose }: { onClose: () => void; onPen: () => void; onShape: (name: string, spot: Spot) => void }) {
+  const swipe = useSwipeAway("down", onClose);
   return (
-    <div className="tray paper">
+    <div className="tray paper" {...swipe}>
       <div className="tray-row">
         <button className="tray-pen" onClick={onPen}><Icon d="M5 27C11 27 9 21 14 19L25 7L28 10L17 21C16 25 11 28 5 27" />Pen</button>
         <span className="tray-line" />
@@ -128,7 +147,8 @@ export function DrawTray({ onPen, onShape }: { onPen: () => void; onShape: (name
 }
 
 /** Our photos, in a panel big enough to look through. */
-export function ImagesTray({ media, events, used, filter, onFilter, onPhoto }: {
+export function ImagesTray({ media, events, used, filter, onFilter, onPhoto, onClose }: {
+  onClose: () => void;
   media: ReturnType<typeof useMedia>;
   events: TripEvent[];
   /** Photos that are already in the book */
@@ -141,17 +161,19 @@ export function ImagesTray({ media, events, used, filter, onFilter, onPhoto }: {
   const photos = (media.rows ?? []).filter((item) => item.kind === "photo");
   const found = findPhotos(photos, filter, used);
   const filters = [filter.month, filter.event, filter.unusedOnly].filter(Boolean).length;
+  const swipe = useSwipeAway("down", onClose);
   return (
-    <div className="tray big paper">
+    <div className="tray big paper" {...swipe}>
       <div className="tray-bar">
         <h3>Images</h3>
         <div className="chips">
           <button aria-expanded={filtering} aria-pressed={filters > 0} onClick={() => setFiltering(!filtering)}>Filters{filters > 0 && ` (${filters})`}</button>
-          <button onClick={() => showUploads(true)}>Upload</button>
+          {/* A filter could hide what's about to be added */}
+          <button onClick={() => { onFilter(everyPhoto); showUploads(true); }}>Upload</button>
         </div>
       </div>
       {filtering && <Filters photos={photos} events={events} filter={filter} onFilter={onFilter} />}
-      <div className="tray-scroll">
+      <FingerScroll className="tray-scroll">
         {media.failed ? (
           <p className="empty">Couldn't load your photos. Refresh to try again.</p>
         ) : media.rows === null ? (
@@ -165,14 +187,15 @@ export function ImagesTray({ media, events, used, filter, onFilter, onPhoto }: {
             {(photo, label, picture) => <Draggable key={photo.id} hold label={label} onPlace={(spot) => onPhoto(photo, spot)}>{picture}</Draggable>}
           </PhotoMonths>
         )}
-      </div>
+      </FingerScroll>
       <Hint>Tap to add, or hold and drag onto the page</Hint>
     </div>
   );
 }
 
 /** Every sticker, the last one used first, with any still being cut out before them. */
-export function StickersTray({ media, events, items, onPlace, onArt }: {
+export function StickersTray({ media, events, items, onPlace, onArt, onClose }: {
+  onClose: () => void;
   media: ReturnType<typeof useMedia>;
   events: TripEvent[];
   /** Everything in the book, to tell which stickers were used last */
@@ -184,10 +207,11 @@ export function StickersTray({ media, events, items, onPlace, onArt }: {
   const making = useMaking();
   const stickers = byLastUsed((media.rows ?? []).filter((item) => item.kind === "sticker"), Object.keys(art), items);
   const urls = usePhotoUrls(stickers.map((sticker) => sticker.media?.id ?? null), "thumb");
+  const swipe = useSwipeAway("down", onClose);
   return (
-    <div className="tray big paper">
+    <div className="tray big paper" {...swipe}>
       <div className="tray-bar"><h3>Stickers</h3></div>
-      <div className="tray-scroll">
+      <FingerScroll className="tray-scroll">
         {making.map(({ key, error }) => error && (
           <p key={key} className="error" role="alert">{error} <button className="link" onClick={() => forgetFailure(key)}>OK</button></p>
         ))}
@@ -204,7 +228,7 @@ export function StickersTray({ media, events, items, onPlace, onArt }: {
             ),
           )}
         </div>
-      </div>
+      </FingerScroll>
       <Hint>Tap to add, or hold and drag onto the page</Hint>
       {adding && <AddSticker media={media} events={events} onPlace={(sticker) => onPlace(sticker, undefined)} onClose={() => setAdding(false)} />}
     </div>

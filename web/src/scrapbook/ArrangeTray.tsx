@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Chips, Icon } from "./controls";
 import { type PageItem, type Side, isFree } from "./geometry";
+import { useSwipeAway } from "./useSwipeAway";
 
 export type Turn = "left" | "right" | "straight";
 
@@ -15,7 +16,8 @@ const sides: Record<Side, [label: string, d: string]> = {
 const solid = { "1": "None", "0.75": "A little", "0.5": "Half", "0.25": "A lot" };
 
 /** Everything about how the selected things sit on the page. Opens from Arrange. */
-export function ArrangeTray({ chosen, onLayer, onFlip, onTurn, onLineUp, onFree, onOpacity }: {
+export function ArrangeTray({ chosen, onLayer, onFlip, onTurn, onLineUp, onFree, onOpacity, onClose }: {
+  onClose: () => void;
   chosen: PageItem[];
   onLayer: (way: 1 | -1, allTheWay: boolean) => void;
   onFlip: (way: "across" | "down") => void;
@@ -26,8 +28,9 @@ export function ArrangeTray({ chosen, onLayer, onFlip, onTurn, onLineUp, onFree,
 }) {
   const item = chosen.length === 1 ? chosen[0]! : null;
   const opacity = String(chosen[0]!.content.opacity ?? 1) as keyof typeof solid;
+  const swipe = useSwipeAway("down", onClose);
   return (
-    <div className="tray paper arrange">
+    <div className="tray paper arrange" {...swipe}>
       <Row name="Layer">
         <Small label="To the front" d="M8 5H24M16 27V11M9 18L16 11L23 18" onClick={() => onLayer(1, true)} />
         <Small label="Up one" d="M16 26V8M9 15L16 8L23 15" onClick={() => onLayer(1, false)} />

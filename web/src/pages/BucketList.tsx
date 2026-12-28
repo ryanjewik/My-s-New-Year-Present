@@ -3,6 +3,7 @@ import { Link } from "../Link";
 import { type BucketItem, byRelevance, whenLabel } from "../lib/bucket";
 import { toInputValue } from "../lib/countdown";
 import type { DataSource } from "../lib/data";
+import { play } from "../lib/sounds";
 import { useRows } from "../lib/useRows";
 import { nowAndNext } from "../lib/visits";
 import { useVisits } from "./Countdown";
@@ -30,7 +31,10 @@ function useBucketList() {
   async function toggle(item: BucketItem) {
     setError(false);
     const settle = () => setLingering((ids) => ids.filter((id) => id !== item.id));
-    if (!item.done_at) setLingering((ids) => [...ids, item.id]);
+    if (!item.done_at) {
+      setLingering((ids) => [...ids, item.id]);
+      play("done");
+    }
     try {
       await change(item.id, { done_at: item.done_at ? null : new Date().toISOString() });
       timers.current.push(window.setTimeout(settle, LINGER));

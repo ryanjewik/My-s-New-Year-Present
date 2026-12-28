@@ -12,6 +12,7 @@ import { ShapeArt, drawingPath } from "./shapes";
 import { Sheet } from "./Sheet";
 import type { BookData } from "./useBook";
 import type { usePageLog } from "./usePageLog";
+import { useSwipeAway } from "./useSwipeAway";
 
 export type DrawerTab = "layers" | "pages" | "changes";
 
@@ -28,6 +29,8 @@ interface Props {
   onPaste?: () => void;
   copiedPages: string[];
   onCopyPages: (pageIds: string[]) => void;
+  /** Shows a paper color on the open page without saving it. Null puts it back. */
+  onTryPaper: (color: string | null) => void;
 }
 
 const tabs: Record<DrawerTab, { label: string; color: string }> = {
@@ -49,8 +52,9 @@ export function Drawer({ tab, onTab, log, scope, onScope, onBringBack, showing, 
   onShow: (id: string | null) => void;
 }) {
   const { book, current } = props;
+  const swipe = useSwipeAway("left", () => tab && onTab(null));
   return (
-    <aside className={`drawer ${tab ? "open" : ""}`}>
+    <aside className={`drawer ${tab ? "open" : ""}`} {...swipe}>
       <div className="drawer-tabs">
         {(Object.keys(tabs) as DrawerTab[]).map((name) => (
           <button key={name} className={tabs[name].color} aria-expanded={tab === name} onClick={() => onTab(tab === name ? null : name)}>{tabs[name].label}</button>
@@ -185,7 +189,7 @@ function Layers({ book, current, selected, onSelect, onCopy, onPaste }: Props) {
   );
 }
 
-function Pages({ book, current, onGo, copiedPages, onCopyPages }: Props) {
+function Pages({ book, current, onGo, copiedPages, onCopyPages, onTryPaper }: Props) {
   const { pages, pageTools: tools } = book;
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -242,8 +246,8 @@ function Pages({ book, current, onGo, copiedPages, onCopyPages }: Props) {
           onRemove={remove}
           picture={(page) => <span className="page-picture"><Sheet page={page} items={book.itemsOn(page.id)} urls={urls} /></span>}
         />
-        <button className="link" onClick={() => void goToNew(book.addPage(current))}>Add a page after this one</button>
       </div>
+      <button className="add-page" title="Goes after the page that's open" onClick={() => void goToNew(book.addPage(current))}><Icon d="M16 6V26M6 16H26" />Add page</button>
       {chosen.length > 0 && (
         <Details
           key={whole?.id ?? only?.id ?? "several"}
@@ -253,7 +257,7 @@ function Pages({ book, current, onGo, copiedPages, onCopyPages }: Props) {
         >
           {only && free.length > 0 && (
             <>
-              <Swatches label="Paper color" colors={papers} value={only.background_color} onChange={(background_color) => void book.changePage(only, { background_color })} />
+              <Swatches label="Paper color" colors={papers} value={only.background_color} onChange={(background_color) => void book.changePage(only, { background_color })} onTry={only === current ? onTryPaper : undefined} />
               <Chips options={{ plain: "Plain", lined: "Lined", grid: "Grid" }} value={only.background_style} onChange={(background_style) => void book.changePage(only, { background_style })} />
             </>
           )}

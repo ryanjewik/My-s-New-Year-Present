@@ -19,7 +19,7 @@ export async function askLambda<Result>(url: string, body: object): Promise<Resu
   if (!response.ok) throw Object.assign(new Error(`${new URL(url).pathname} answered ${response.status}`), { status: response.status });
   return response.json() as Promise<Result>;
 }
-const askForLinks = <Result>(path: "/uploads" | "/downloads", body: object) => askLambda<Result>(filesUrl + path, body);
+const askForLinks = <Result>(path: "/uploads" | "/downloads" | "/song", body: object) => askLambda<Result>(filesUrl + path, body);
 
 const typesByEnding: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif",
@@ -36,6 +36,12 @@ function put(url: string, body: Blob, type: string, onSent: (bytes: number) => v
     request.onerror = () => reject(new Error("Upload lost its connection"));
     request.send(body);
   });
+}
+
+/** A link to the song for Wrapped, or null if there isn't one. */
+export async function songUrl(): Promise<string | null> {
+  if (isDemo) return import.meta.env.VITE_SAMPLE_SONG ?? null;
+  return canStorePhotos ? (await askForLinks<{ url: string }>("/song", {})).url : null;
 }
 
 let lastCopy: Promise<unknown> = Promise.resolve();
@@ -85,7 +91,7 @@ export async function addPhoto(file: File, { onPreview, onProgress }: UploadEven
     lng: details.lng,
   });
   if (error) throw error;
-  return details;
+  return { id, ...details };
 }
 
 /**

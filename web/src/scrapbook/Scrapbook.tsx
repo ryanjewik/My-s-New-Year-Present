@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { everyPhoto } from "../lib/media";
+import { play } from "../lib/sounds";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Loading } from "../pages/Loading";
 import { Avatar } from "../pages/Avatar";
+import { Modal } from "../pages/Modal";
 import { Page } from "../pages/Page";
 import { useEvents, useMedia } from "../lib/library";
 import { ArrangeTray } from "./ArrangeTray";
@@ -11,6 +13,7 @@ import { Book } from "./Book";
 import { START, type Scope, dayOf, timeOf } from "./Changes";
 import { Icon, Swatches, Tool, Trouble, inks } from "./controls";
 import { Drawer, type DrawerTab, UndoRedo } from "./Drawer";
+import { DrawTool, HoverArea } from "./DrawTool";
 import { type BookPage, type Box, type Content, type PageItem, type Stroke, PAGE, fitInside, frameAround, lineUp, mirrorAll, moveAll, photoHeight, toDrawing, transformAll } from "./geometry";
 import { type PageChange, type PageState, goneSince, rewind, rewindBook } from "./pageLog";
 import { shapes } from "./shapes";
@@ -57,6 +60,12 @@ export function Scrapbook() {
   const [notice, setNotice] = useState<string | null>(null);
   /** The point in the page's change log being shown, if it isn't now */
   const [showing, setShowing] = useState<string | null>(null);
+  /** The shapes opened because the mouse is resting on Draw, so they close when it leaves */
+  const [hovering, setHovering] = useState(false);
+  /** A paper color being tried out on the open page */
+  const [paper, setPaper] = useState<string | null>(null);
+  /** Asking whether to go back to the point being shown */
+  const [confirming, setConfirming] = useState(false);
   /** Whether the log being looked at is this page's or the whole book's */
   const [scope, setScope] = useState<Scope>("page");
 
@@ -160,6 +169,12 @@ export function Scrapbook() {
     arrange("Flipped", (boxes) => mirrorAll(boxes, way), ({ content }) => (way === "across" ? { flipX: !content.flipX } : { flipY: !content.flipY }));
   }
 
+  function startDrawing() {
+    setOpen(null);
+    setSelected([]);
+    if (!twoUp) setDrawer(null);
+    setStrokes([]);
+  }
   async function finishDrawing() {
     const made = toDrawing(strokes ?? []);
     if (made && current && !(await book.addItem({ page_id: current.id, type: "drawing", media_id: null, ...made }))) return;
@@ -191,8 +206,43 @@ export function Scrapbook() {
     if (item.type === "shape") setOpen({ shape: item });
   }
 
+  /** Opens one of the menus at the bottom, or closes it. On a phone there's only room for one thing at a time. */
+  function toggle(name: "stickers" | "images" | "arrange") {
+    if (open === name) return closeTray();
+    show(name);
+  }
+  function show(name: "stickers" | "images" | "draw" | "arrange") {
+    setOpen(name);
+    setHovering(false);
+    if (!twoUp) setDrawer(null);
+    play("open");
+  }
+  function closeTray() {
+    setOpen(null);
+    play("close");
+  }
+  function showDrawer(tab: DrawerTab | null) {
+    setDrawer(tab);
+    if (tab !== "changes") setShowing(null);
+    if (tab) setOpen(null);
+    play(tab ? "open" : "close");
+  }
+  // On a computer the drawer sits beside the book, so it's fine to leave open
+  const drawerCovers = drawer !== null && !twoUp;
+  const trayCovers = open === "stickers" || open === "images" || (open === "draw" && !hovering);
+
+  // Arrange stays open while you look, but anything outside the page and the tools closes it. The page does that itself.
+  useEffect(() => {
+    if (open !== "arrange") return;
+    function onDown(event: PointerEvent) {
+      if (!(event.target as Element).closest(".dock, .drawer, .sheets, dialog")) closeTray();
+    }
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
   // Keyboard, for computers
-  const busy = typeof open === "object" && open !== null;
+  const busy = (typeof open === "object" && open !== null) || confirming;
   useEffect(() => {
     if (busy || drawing) return;
     function onKey(event: KeyboardEvent) {
@@ -271,7 +321,7 @@ export function Scrapbook() {
       }}
     >
       <Sheet
-        page={past && page === current ? past.page : page}
+        page={past && page === current ? past.page : paper && page === current ? { ...page, background_color: paper } : page}
         items={past && page === current ? past.items : itemsOn(page.id)}
         guest={live && guest?.page === page.id ? guest : undefined}
         urls={urls}
@@ -305,14 +355,12 @@ export function Scrapbook() {
 
       <Drawer
         tab={drawer}
-        onTab={(tab) => {
-          setDrawer(tab);
-          if (tab !== "changes") setShowing(null);
-        }}
+        onTab={showDrawer}
         book={book} current={current} selected={selected} onSelect={setSelected} onGo={goTo}
         onCopy={copy}
         onPaste={clip ? () => void paste() : undefined}
         copiedPages={copiedPages}
+        onTryPaper={setPaper}
         onCopyPages={(ids) => {
           setCopiedPages(ids);
           setNotice(`Copied ${ids.length === 1 ? "the page" : `${ids.length} pages`}. Paste puts ${ids.length === 1 ? "it" : "them"} after the page that's open.`);
@@ -338,6 +386,17 @@ export function Scrapbook() {
         }}
       />
 
+      {(drawerCovers || trayCovers) && (
+        <div
+          className="away"
+          aria-hidden="true"
+          onClick={() => {
+            if (trayCovers) closeTray();
+            if (drawerCovers) showDrawer(null);
+          }}
+        />
+      )}
+
       <div className="sheets">
         <Book pages={pages} first={first} twoUp={twoUp} current={current} sheet={sheet} onAdd={() => void addPage()} />
       </div>
@@ -346,20 +405,20 @@ export function Scrapbook() {
 
       <div className="dock">
         {open === "draw" && (
+          <HoverArea active={hovering} onLeave={() => setOpen(null)}>
           <DrawTray
-            onPen={() => {
-              setOpen(null);
-              setSelected([]);
-              setStrokes([]);
-            }}
+            onClose={closeTray}
+            onPen={startDrawing}
             onShape={(name, spot) => {
               const { size: [width, height], open: line } = shapes[name]!;
               void place("shape", { width, height }, { shape: name, ...(line ? { outline: inks[0]!.value } : { fill: "#f5bcd9" }) }, spot);
             }}
           />
+          </HoverArea>
         )}
         {open === "stickers" && (
           <StickersTray
+            onClose={closeTray}
             media={media}
             events={events.rows ?? []}
             items={book.items}
@@ -372,6 +431,7 @@ export function Scrapbook() {
         )}
         {open === "images" && (
           <ImagesTray
+            onClose={closeTray}
             media={media}
             events={events.rows ?? []}
             used={new Set(book.items.flatMap((item) => item.media_id ?? []))}
@@ -385,6 +445,7 @@ export function Scrapbook() {
         )}
         {open === "arrange" && free.length > 0 && !pageLocked && (
           <ArrangeTray
+            onClose={closeTray}
             chosen={free}
             onLayer={(way, allTheWay) => void book.moveThroughLayers(free, way, allTheWay)}
             onFlip={flipOver}
@@ -402,7 +463,7 @@ export function Scrapbook() {
         {drawing ? (
           <div className="tools">
             <div className="tool-row">
-              <Swatches label="Pen color" any colors={inks} value={pen.color} onChange={(color) => color && setPen({ ...pen, color })} />
+              <Swatches label="Pen color" colors={inks} value={pen.color} onChange={(color) => color && setPen({ ...pen, color })} />
             </div>
             <div className="tool-row">
               {pens.map(({ name, width }) => (
@@ -410,22 +471,21 @@ export function Scrapbook() {
                   <i style={{ width: 4 + width / 2, height: 4 + width / 2, background: pen.color }} />
                 </button>
               ))}
-              <button className="link" disabled={strokes.length === 0} onClick={() => setStrokes(strokes.slice(0, -1))}>Undo line</button>
-              <button className="button quiet" onClick={() => setStrokes(null)}>Cancel</button>
-              <button className="button" onClick={() => void finishDrawing()}>Done</button>
+            </div>
+            <div className="draw-actions">
+              <button className="button solid" disabled={strokes.length === 0} onClick={() => setStrokes(strokes.slice(0, -1))}><Icon d="M8 13H20A6 6 0 0 1 20 25H12M8 13L13 8M8 13L13 18" />Undo</button>
+              <button className="button solid" onClick={() => setStrokes(null)}><Icon d="M9 9L23 23M23 9L9 23" />Cancel</button>
+              <button className="button" disabled={strokes.length === 0} onClick={() => void finishDrawing()}><Icon d="M7 17L13 23L25 9" />Done</button>
             </div>
           </div>
         ) : pastBook || (past && now) ? (
-          <div className="locked-page">
+          <div className="locked-page looking-back">
             <span role="status">{shownChange ? `After "${shownChange.summary}", ${when}` : "How it was at the start"}</span>
-            <button className="button quiet" onClick={() => { setShowing(null); if (!twoUp) setDrawer("changes"); }}>Cancel</button>
+            <button className="button solid" onClick={() => { setShowing(null); if (!twoUp) setDrawer("changes"); }}>Cancel</button>
             <button
               className="button"
               disabled={!pastBook && pageLocked}
-              onClick={() => {
-                void (pastBook ? book.goBackBook(pastBook, when) : book.goBack(now!, past!, when));
-                setShowing(null);
-              }}
+              onClick={() => setConfirming(true)}
             >
               Go back to this
             </button>
@@ -442,22 +502,57 @@ export function Scrapbook() {
             photo={media.rows?.find((one) => one.id === chosen[0]!.media_id)}
             onEdit={() => restyle(chosen[0]!)}
             arranging={open === "arrange"}
-            onArrange={() => setOpen(open === "arrange" ? null : "arrange")}
+            onArrange={() => toggle("arrange")}
             onCopy={() => copy(chosen)}
             onDone={() => { setSelected([]); setOpen(null); }}
           />
         ) : (
           <div className="toolbar" role="toolbar" aria-label="Page tools">
-            <Tool color="pink" name="Stickers" d="M16 6L19 13L27 14L21 19L23 27L16 23L9 27L11 19L5 14L13 13Z" open={open === "stickers"} onClick={() => setOpen(open === "stickers" ? null : "stickers")} />
-            <Tool color="yellow" name="Text" d="M6 6H26M16 6V27" onClick={() => setOpen({ text: null })} />
-            <Tool color="green" name="Draw" d="M5 27C11 27 9 21 14 19L25 7L28 10L17 21C16 25 11 28 5 27" open={open === "draw"} onClick={() => setOpen(open === "draw" ? null : "draw")} />
-            <Tool color="blue" name="Images" d="M5 6H27V26H5ZM5 21L12 14L19 21L22 18L27 23M21 11v.01" open={open === "images"} onClick={() => setOpen(open === "images" ? null : "images")} />
+            <Tool color="pink" name="Stickers" d="M16 6L19 13L27 14L21 19L23 27L16 23L9 27L11 19L5 14L13 13Z" open={open === "stickers"} onClick={() => toggle("stickers")} />
+            <Tool color="yellow" name="Text" d="M6 6H26M16 6V27" onClick={() => { setOpen({ text: null }); if (!twoUp) setDrawer(null); }} />
+            <DrawTool
+              open={open === "draw"}
+              canHover={open === null}
+              onDraw={startDrawing}
+              onOpen={(how) => {
+                if (how === "hold") return show("draw");
+                setOpen("draw");
+                setHovering(true);
+              }}
+              onClose={() => setOpen(null)}
+            />
+            <Tool color="blue" name="Images" d="M5 6H27V26H5ZM5 21L12 14L19 21L22 18L27 23M21 11v.01" open={open === "images"} onClick={() => toggle("images")} />
             {clip && <Tool color="pink" name="Paste" d="M11 7H7V27H25V7H21M11 4H21V10H11ZM12 18H20M16 14V22" onClick={() => void paste()} />}
           </div>
         )}
       </div>
 
-      {busy && "text" in open && (
+      {confirming && isPast && (
+        <Modal title="Go back to this?" onClose={() => setConfirming(false)}>
+          <p>
+            {pastBook
+              ? `The whole book's pages will be put back the way they were at ${when}.`
+              : `${current.title || `Page ${at + 1}`} will be put back the way it was at ${when}.`}
+            {" "}Newer changes will be replaced, but this goes in the change log, so you can always undo it.
+          </p>
+          <div className="row">
+            <button className="button quiet" onClick={() => setConfirming(false)}>Cancel</button>
+            <button
+              className="button"
+              autoFocus
+              onClick={() => {
+                void (pastBook ? book.goBackBook(pastBook, when) : book.goBack(now!, past!, when));
+                setConfirming(false);
+                setShowing(null);
+                setNotice(`Went back to ${when}. It's in the change log.`);
+              }}
+            >
+              Yes, go back
+            </button>
+          </div>
+        </Modal>
+      )}
+      {typeof open === "object" && open && "text" in open && (
         <TextPanel
           item={open.text}
           onClose={() => setOpen(null)}
@@ -468,7 +563,7 @@ export function Scrapbook() {
           }}
         />
       )}
-      {busy && "shape" in open && (
+      {typeof open === "object" && open && "shape" in open && (
         <ShapePanel
           item={open.shape}
           onClose={() => setOpen(null)}

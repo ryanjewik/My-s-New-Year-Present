@@ -2,8 +2,10 @@ import { type TouchEvent, useCallback, useEffect, useRef, useState } from "react
 import { Link } from "../Link";
 import { getData } from "../lib/data";
 import { photoUrls } from "../lib/photos";
+import { startSong, useHasSong } from "../lib/song";
 import { useLoad } from "../lib/useLoad";
 import { Loading } from "../pages/Loading";
+import { SoundButton } from "../pages/SoundButton";
 import { Slide } from "./Slide";
 import type { WrappedSlide } from "./types";
 
@@ -79,6 +81,8 @@ function usePhotos(slides: WrappedSlide[]) {
 
 function Player({ slides }: { slides: WrappedSlide[] }) {
   const photos = usePhotos(slides);
+  const hasSong = useHasSong();
+  useEffect(startSong, []);
   const [{ index, leaving, direction }, setPlace] = useState({
     index: 0,
     leaving: null as number | null,
@@ -154,6 +158,7 @@ function Player({ slides }: { slides: WrappedSlide[] }) {
       <Link to="/" className="close" aria-label="Close">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9L23 23M23 9L9 23" /></svg>
       </Link>
+      {hasSong && <SoundButton what="song" className="close" />}
       {isPreview && <small className="preview" title="Still locked for everyone else">Preview</small>}
 
       <button className="tap back" onClick={() => go(-1)} disabled={index === 0} aria-label="Previous" />

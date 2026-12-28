@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
 import { isDemo, neon } from "./lib/neon";
+import { listenForTaps } from "./lib/sounds";
 import { Loading } from "./pages/Loading";
 import { Login } from "./pages/Login";
 import { Uploads } from "./pages/Uploads";
@@ -16,6 +17,8 @@ export function App() {
       () => setSignedIn(false),
     );
   }, []);
+
+  useEffect(listenForTaps, []);
 
   if (!neon && !isDemo) {
     return <p className="notice">This site isn't connected to its database yet.</p>;

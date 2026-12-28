@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal } from "../pages/Modal";
-import { Chips, Swatches, fills, inks } from "./controls";
+import { Chips, Swatches, fills, inks, isLight } from "./controls";
 import type { Content, PageItem } from "./geometry";
 import { ShapeArt, shapes } from "./shapes";
 import { fonts, textStyle } from "./Sheet";
@@ -29,7 +29,7 @@ export function TextPanel({ item, onSave, onClose }: { item: PageItem | null; on
   const change = (values: Content) => setContent((old) => ({ ...old, ...values }));
   const text = content.text ?? "";
   // Light text needs something behind it to be readable while typing
-  const backdrop = content.fill ?? (content.color === "#ffffff" ? "#8a7a66" : undefined);
+  const backdrop = content.fill ?? (isLight(content.color) ? "#8a7a66" : undefined);
 
   return (
     <Modal title={item ? "Change text" : "Add text"} onClose={onClose}>

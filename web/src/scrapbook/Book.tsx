@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { play } from "../lib/sounds";
 import type { BookPage } from "./geometry";
 
 /** How long a page takes to turn. Matches .turner in app.css. */
@@ -33,6 +34,11 @@ export function Book({ pages, first, twoUp, current, sheet, onAdd }: {
     const moved = seen.size === size && from.at !== first && pages[from.at]?.id === from.ids[0];
     setTurning(moved && !matchMedia("(prefers-reduced-motion: reduce)").matches ? { from, way: first > from.at ? "onward" : "backward" } : null);
   }
+  const shown = useRef(first);
+  useEffect(() => {
+    if (shown.current !== first) play("page");
+    shown.current = first;
+  }, [first]);
   useEffect(() => {
     if (!turning) return;
     const timer = setTimeout(() => setTurning(null), TURN);

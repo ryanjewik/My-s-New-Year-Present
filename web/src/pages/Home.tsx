@@ -2,6 +2,7 @@ import { Link } from "../Link";
 import { getData } from "../lib/data";
 import { isDemo, signOut } from "../lib/neon";
 import { photoUrls } from "../lib/photos";
+import { allowSong } from "../lib/song";
 import { showUploads } from "../lib/uploads";
 import { useLoad } from "../lib/useLoad";
 import { BucketWidget } from "./BucketList";
@@ -9,6 +10,7 @@ import { Countdown } from "./Countdown";
 import { Couple } from "./Couple";
 import { Photo } from "./Photo";
 import { Petals, SakuraCorner } from "./Sakura";
+import { SoundButton } from "./SoundButton";
 
 async function loadCover() {
   const id = await (await getData()).getCoverPhotoId();
@@ -30,7 +32,7 @@ export function Home() {
       <SakuraCorner />
 
       <div className="leaf">
-        <Link to="/wrapped" className="wrapped-card paper taped">
+        <Link to="/wrapped" className="wrapped-card paper taped" onClick={allowSong}>
           <h1>Wrapped</h1>
           <Cover />
           <span className="year">2026</span>
@@ -56,6 +58,7 @@ export function Home() {
         </nav>
         <BucketWidget />
         <footer>
+          <SoundButton what="effects" className="round" />
           {isDemo ? (
             <small>Sample data. Changes aren't saved.</small>
           ) : (

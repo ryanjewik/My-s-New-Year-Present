@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface Named {
   name: string;
@@ -27,14 +27,56 @@ export function Tool({ color, name, d, onClick, open }: { color: string; name: s
   return <button className={color} onClick={onClick} aria-expanded={open}><Icon d={d} />{name}</button>;
 }
 
-/** Round color buttons. With `none`, the first one clears the color. With `any`, the last one opens the device's color picker. */
-export function Swatches({ label, colors, value, none, any, onChange }: {
+/** The rainbow button, which opens the device's own color picker. */
+function AnyColor({ value, isOther, onChange, onTry }: { value?: string; isOther: boolean; onChange: (color: string) => void; onTry?: (color: string | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [trying, setTrying] = useState<string | null>(null);
+  const latest = useRef({ onChange, onTry });
+  latest.current = { onChange, onTry };
+  // React can't tell choosing a color from still looking around, but the browser's own event can
+  useEffect(() => {
+    const element = input.current!;
+    function onChosen() {
+      setTrying(null);
+      latest.current.onChange(element.value);
+      latest.current.onTry?.(null);
+    }
+    element.addEventListener("change", onChosen);
+    return () => {
+      element.removeEventListener("change", onChosen);
+      latest.current.onTry?.(null);
+    };
+  }, []);
+  const shown = trying ?? (isOther ? value : undefined);
+  return (
+    <label className={`any-color ${shown ? "on" : ""}`} title="Any color">
+      <input
+        ref={input}
+        type="color"
+        aria-label="Any color"
+        value={trying ?? value ?? "#e0559a"}
+        onChange={(event) => {
+          if (!onTry) return onChange(event.target.value);
+          setTrying(event.target.value);
+          onTry(event.target.value);
+        }}
+      />
+      {shown && <i style={{ background: shown }} />}
+    </label>
+  );
+}
+
+/**
+ * Round color buttons, ending with one for any color. With `none`, the first one clears the color.
+ * Where each change is saved, pass `onTry` to hear about colors that are only being tried out. Null means that's over.
+ */
+export function Swatches({ label, colors, value, none, onChange, onTry }: {
   label: string;
   colors: Named[];
   value?: string;
   none?: boolean;
-  any?: boolean;
   onChange: (color: string | undefined) => void;
+  onTry?: (color: string | null) => void;
 }) {
   const isOther = Boolean(value) && !colors.some((color) => color.value === value);
   return (
@@ -43,14 +85,15 @@ export function Swatches({ label, colors, value, none, any, onChange }: {
       {colors.map((color) => (
         <button type="button" key={color.value} aria-label={color.name} aria-pressed={value === color.value} style={{ background: color.value }} onClick={() => onChange(color.value)} />
       ))}
-      {any && (
-        <label className={`any-color ${isOther ? "on" : ""}`} title="Any color">
-          <input type="color" aria-label="Any color" value={value ?? "#000000"} onChange={(event) => onChange(event.target.value)} />
-          {isOther && <i style={{ background: value }} />}
-        </label>
-      )}
+      <AnyColor value={value} isOther={isOther} onChange={onChange} onTry={onTry} />
     </div>
   );
+}
+
+/** Whether a color is too light to read on white */
+export function isLight(color = "#000000"): boolean {
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+  return red! * 0.299 + green! * 0.587 + blue! * 0.114 > 200;
 }
 
 export function Chips<Name extends string>({ options, value, onChange }: { options: Record<Name, ReactNode>; value: Name; onChange: (name: Name) => void }) {

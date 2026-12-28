@@ -76,6 +76,21 @@ it("lets only members onto the live line", async () => {
   expect(await ask(await sign())).toBe(false);
 });
 
+describe("the song", () => {
+  it("gives a member one link, to that file only", async () => {
+    const { status, body } = await post("/song", {}, await sign());
+    expect(status).toBe(200);
+    expect(new URL(body.url).pathname).toBe("/music/wrapped.m4a");
+    expect(new URL(body.url).searchParams.get("X-Amz-Expires")).toBe("3600");
+  });
+
+  it("refuses everyone else", async () => {
+    expect((await post("/song", {})).status).toBe(401);
+    member = false;
+    expect((await post("/song", {}, await sign())).status).toBe(403);
+  });
+});
+
 describe("uploads", () => {
   it("gives three links under one new ID, tied to the file type", async () => {
     const { status, body } = await post("/uploads", photo, await sign());

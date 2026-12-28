@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Group, type Media, type TripEvent, dayLabel, takenAt, titleOf } from "../lib/media";
 import { photoUrls } from "../lib/photos";
 import { usePeople } from "../lib/people";
+import { play } from "../lib/sounds";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { useRows } from "../lib/useRows";
 import { Avatar } from "./Avatar";
@@ -159,10 +160,14 @@ export function Viewer({ photos, start, groups, library, onClose }: {
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    return () => element.close();
+    play("open");
+    return () => {
+      element.close();
+      play("close");
+    };
   }, []);
 
-  const startX = useRef(0);
+  const touched = useRef({ x: 0, y: 0 });
   async function saveOriginal() {
     const link = (await photoUrls([photo.id], "original"))[photo.id];
     if (link) location.assign(link);
@@ -182,10 +187,15 @@ export function Viewer({ photos, start, groups, library, onClose }: {
         if (event.key === "ArrowRight") step(1);
         if (event.key === "ArrowLeft") step(-1);
       }}
-      onTouchStart={(event) => (startX.current = event.changedTouches[0]!.clientX)}
+      // Only the space around the photo is the dialog itself
+      onClick={(event) => event.target === dialog.current && onClose()}
+      onTouchStart={(event) => (touched.current = { x: event.changedTouches[0]!.clientX, y: event.changedTouches[0]!.clientY })}
       onTouchEnd={(event) => {
-        const moved = event.changedTouches[0]!.clientX - startX.current;
-        if (!editing && Math.abs(moved) > 50) step(moved < 0 ? 1 : -1);
+        if (editing) return;
+        const across = event.changedTouches[0]!.clientX - touched.current.x;
+        const down = event.changedTouches[0]!.clientY - touched.current.y;
+        if (down > 80 && down > 1.5 * Math.abs(across)) onClose();
+        else if (Math.abs(across) > 50 && Math.abs(across) > Math.abs(down)) step(across < 0 ? 1 : -1);
       }}
     >
       <figure key={photo.id} className="polaroid">

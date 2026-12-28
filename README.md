@@ -67,6 +67,14 @@ Then **Add sticker** appears in the scrapbook, under Add and Stickers.
 
 To see how a photo would turn out without using AWS, run `npm run try -- photo.jpg some-folder` in `lambdas/stickers`.
 
+### Wrapped's song
+
+It plays from the private bucket, so only the two of you can load it. Keep the file itself out of this repo. To add or change it, run this in `infra`:
+
+```
+aws s3 cp "../private/your-song.m4a" "s3://$(terraform output -raw photos_bucket)/music/wrapped.m4a" --content-type audio/mp4
+```
+
 ### Live cursors
 
 While both of you have the scrapbook open, you see each other's cursor. That goes through AWS AppSync Events. `terraform apply` sets it up; put `terraform output -raw live_host` in `web/.env.local` as `VITE_LIVE_HOST`.
