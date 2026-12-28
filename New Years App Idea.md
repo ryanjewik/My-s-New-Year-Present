@@ -50,8 +50,8 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 - [x] Bucket list and its home screen widget
 - [x] Timeline: photos on the branch by event or day, albums, captions and full-size saving
 - [x] Map: pins from photo locations, and events placed by hand
-- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named, grouped, locked, copied, picked several at a time and swiped away
-- [ ] Sticker maker: Lambda 2
+- [x] Scrapbook: a ring-bound book with side-by-side pages that turn (one page at a time on phones), photos, text styles, shapes, stickers, drawing, locks and undo. Layers and pages are reordered by dragging in the left drawer, where they can also be named (double-click), grouped, locked, copied and pasted, picked several at a time (hold and drag) and swiped away. Groups resize, turn and flip as one, and a change log for each page can take it back to any point
+- [x] Sticker maker: Lambda 2, live on AWS
 
 ### Stack
 
@@ -63,7 +63,7 @@ How can I implement analytics / ML / AI in this? Search / Facial Recognition
 | Map | MapLibre with free OpenFreeMap tiles, in our own colors |
 | Photo and sticker files | Private S3 bucket |
 | Signed upload/download links | A small AWS Lambda (TypeScript) |
-| Background removal | A second Lambda running `rembg` (Python) |
+| Background removal | A second Lambda running the ISNet model (TypeScript) |
 
 The browser talks to Neon directly for data. It only calls the Lambdas for file links and for making stickers.
 
@@ -123,6 +123,7 @@ First draft of how it picks items (details to flesh out):
 | `wrapped_slides` | Wrapped slides in order, hidden from her until `unlock_at` |
 | `scrapbook_pages` | Page order, name, color, background, lock and group |
 | `scrapbook_groups` | Named groups. With a `page_id` they hold layers on that page, without one they hold pages |
+| `page_changes` | The change log: who did what to each page, and enough to take it back. Entries are only ever added |
 | `page_items` | Each photo, sticker, text box or drawing on a page |
 | `bucket_list_items` | Things we want to do, with importance and an optional target date |
 
@@ -133,7 +134,7 @@ First draft of how it picks items (details to flesh out):
 - **`page_items.content`** depends on the type:
   - text: `{ "text", "font", "size", "color", "align" }`
   - drawing: `{ "points", "color", "width" }`
-  - sticker: `{ "art": "heart" }` for the ones that come with the app; cut-outs from photos use `media_id` instead
+  - sticker: `{ "art": "heart" }` for the ones that come with the app; cut-outs from photos use `media_id` instead, with `{ "frame": "plain" }` to leave off the white outline
   - photo: `{ "frame": "polaroid" }` or `"plain"`
 
 The SQL is in [database/migrations](database/migrations/20261227000000_initial_schema.sql).
@@ -149,8 +150,8 @@ One private bucket, with "Block all public access" on:
 | File | Photos | Stickers |
 |---|---|---|
 | `media/{id}/original` | Untouched upload, for download | Full-size transparent PNG |
-| `media/{id}/display` | JPEG, about 2048px | Not needed |
-| `media/{id}/thumb` | JPEG, about 400px | PNG, about 400px |
+| `media/{id}/display` | JPEG, about 2048px | WebP, up to 1200px |
+| `media/{id}/thumb` | JPEG, about 400px | WebP, up to 400px |
 
 - The browser makes the smaller versions. Read the date and location from the original **before** resizing, because resizing removes them.
 - She has an iPhone, so test uploads and sticker making in Safari on an iPhone before the reveal.
@@ -176,77 +177,24 @@ A TypeScript function with a function URL. S3 access comes from its IAM role, so
 
 This runs on AWS rather than in the browser because a [reported iOS 26 memory problem](https://github.com/microsoft/onnxruntime/issues/26827) could crash the page on her iPhone.
 
-1. She taps "Make sticker" on a photo that's already uploaded.
-2. React sends the photo's media ID to the Lambda and shows a loading state.
-3. The Lambda checks the login token, then uses it to confirm she can see that photo.
-4. It reads the `display` version from S3 (always a JPEG, so HEIC isn't a problem here).
-5. It removes the background, trims the empty edges and makes a thumbnail.
-6. It saves both PNGs to S3 and inserts the `media` row, with `kind = 'sticker'` and `source_media_id` set to the photo.
+It's a TypeScript function in `lambdas/stickers`, running the ISNet model (`isnet-general-use`) with ONNX Runtime. That's the same model the Python tool `rembg` uses, without needing Python or a container.
+
+1. In the scrapbook, she opens Add, then Stickers, then "Add sticker". She uploads a photo or chooses one of ours, then taps "Remove background".
+2. The app sends the photo's media ID to the Lambda, or the photo itself if she just uploaded it, and shows that it's working. Photos uploaded this way aren't added to our photos.
+3. The Lambda checks the login token, then uses it to confirm she can see that photo. If that photo already has a sticker, it hands that one back.
+4. For one of our photos, it reads the `display` version from S3 (always a JPEG, so HEIC isn't a problem here).
+5. It removes the background, clears stray specks and trims the empty edges.
+6. It saves the sticker to S3 in three sizes and inserts the `media` row, with `kind = 'sticker'` and `source_media_id` set to the photo if it's one of ours.
+
+Stickers are listed by when they were last used, ours and the drawn ones together. That comes from `page_items.created_at`.
 
 Because the Lambda saves the sticker itself, it still appears in the sticker drawer if her phone locks or loses connection partway through.
 
-The Python part that makes the sticker:
-
-```python
-from io import BytesIO
-
-from PIL import Image
-from rembg import new_session, remove
-
-# Loaded once, then reused while the Lambda stays warm
-session = new_session("isnet-general-use")
-
-
-def to_png(image: Image.Image) -> bytes:
-    buffer = BytesIO()
-    image.save(buffer, format="PNG")
-    return buffer.getvalue()
-
-
-def make_sticker(photo: bytes) -> tuple[bytes, bytes]:
-    """Return the trimmed sticker and its thumbnail as PNGs."""
-    image = Image.open(BytesIO(photo)).convert("RGB")
-    sticker = remove(image, session=session)
-
-    # Ignore nearly invisible pixels when finding the edges
-    solid = sticker.getchannel("A").point(lambda alpha: 255 if alpha > 10 else 0)
-    box = solid.getbbox()
-    if box is None:
-        raise ValueError("Couldn't find anything to cut out")
-
-    sticker = sticker.crop(box)
-    thumb = sticker.copy()
-    thumb.thumbnail((400, 400))
-    return to_png(sticker), to_png(thumb)
-```
-
-What React calls:
-
-```ts
-export async function makeSticker(photoId: string, accessToken: string): Promise<string> {
-  const response = await fetch(import.meta.env.VITE_STICKER_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ mediaId: photoId }),
-  });
-  if (!response.ok) throw new Error("Couldn't make the sticker. Try again.");
-
-  const { stickerId } = (await response.json()) as { stickerId: string };
-  return stickerId;
-}
-```
-
-**Setup**
-
-- **Container image:** Python, `rembg` and the model file all go inside it, so nothing downloads at run time. Set `U2NET_HOME` to the model's folder.
-- **Memory:** 4 GB. If a new AWS account caps Lambda at about 3 GB, use the lighter `u2net` model or ask AWS to raise the limit.
-- **Timeout:** 2 minutes. Use a function URL, because API Gateway cuts requests off at about 30 seconds by default.
-- **Permissions:** read and write `media/*` in the photo bucket, and nothing else.
-- **First sticker after a break will be slow** while the Lambda starts. Show a message such as "Warming up the scissors...".
-- **Cost:** about $0 at our usage. Set an AWS budget alert anyway.
+- **Model:** 179 MB, kept in the photo bucket under `models/` and out of this repo.
+- **Memory:** 3008 MB, the most a new AWS account allows. It needs about 1.7 GB.
+- **Processor:** `x86_64`, because ONNX Runtime [crashes on AWS's ARM processors](https://github.com/pytorch/cpuinfo/issues/76).
+- **Permissions:** read `display` photos and the model, save to `media/*`, and nothing else.
+- **Cost:** about $0 at our usage.
 
 The white outline is drawn by the scrapbook, not saved in the image, so it can be switched on and off.
 

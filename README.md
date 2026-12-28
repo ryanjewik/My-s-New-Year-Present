@@ -48,6 +48,19 @@ Photos live in a private S3 bucket. A small Lambda hands out short-lived links t
 5. **Tell the app.** Run `terraform output -raw files_url` and put the result in `web/.env.local` as `VITE_FILES_URL`. Restart `npm run dev`.
 6. **Add the photos.** Upload them with the + button, keeping their file names. Then run `npm run wrapped:sql` in `web` and load `private/wrapped.sql` again. It finds each slide's photo by its file name.
 
+### Sticker maker
+
+A second Lambda cuts the background out of photos. Build it before running `terraform apply`:
+
+1. In `lambdas/files`, run `npm install`. The sticker maker shares its login checks.
+2. In `lambdas/stickers`, run `npm install`, `npm run model` (179 MB, downloaded once) and `npm run build`.
+3. In `infra`, run `terraform apply`.
+4. Run `terraform output -raw stickers_url` and put the result in `web/.env.local` as `VITE_STICKERS_URL`. Restart `npm run dev`.
+
+Then **Add sticker** appears in the scrapbook, under Add and Stickers.
+
+To see how a photo would turn out without using AWS, run `npm run try -- photo.jpg some-folder` in `lambdas/stickers`.
+
 Terraform keeps its records in `infra/terraform.tfstate` on this computer. Don't delete that file, and don't commit it.
 
 ## Before the site goes online

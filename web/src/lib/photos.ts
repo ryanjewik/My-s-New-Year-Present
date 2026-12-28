@@ -8,17 +8,18 @@ export const canStorePhotos = Boolean(neon && filesUrl) || isDemo;
 
 type Size = "original" | "display" | "thumb";
 
-/** Asks the files Lambda for links, proving who's signed in. */
-async function askForLinks<Result>(path: "/uploads" | "/downloads", body: object): Promise<Result> {
+/** Asks one of our Lambdas for something, proving who's signed in. */
+export async function askLambda<Result>(url: string, body: object): Promise<Result> {
   const { data } = await neon!.auth.getSession();
-  const response = await fetch(filesUrl + path, {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`Files service answered ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`${new URL(url).pathname} answered ${response.status}`), { status: response.status });
   return response.json() as Promise<Result>;
 }
+const askForLinks = <Result>(path: "/uploads" | "/downloads", body: object) => askLambda<Result>(filesUrl + path, body);
 
 const typesByEnding: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif",

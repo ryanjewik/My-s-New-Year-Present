@@ -1,12 +1,16 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Media, type PhotoFilter, type TripEvent, byMonth, everyPhoto, findPhotos, monthLabel } from "../lib/media";
+import { type Media, type PhotoFilter, type TripEvent, everyPhoto, findPhotos } from "../lib/media";
+import { canMakeStickers, forgetFailure, useMaking } from "../lib/stickers";
 import { showUploads } from "../lib/uploads";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { useMedia } from "../pages/Timeline";
+import { AddSticker } from "./AddSticker";
 import { art } from "./art";
-import { Chips, Icon } from "./controls";
-import { type Point, PAGE } from "./geometry";
+import { Icon } from "./controls";
+import { type PageItem, type Point, PAGE } from "./geometry";
+import { byLastUsed } from "./lastUsed";
+import { Filters, PhotoMonths } from "./PhotoMonths";
 import { ShapeArt, shapes } from "./shapes";
 
 /** Where something was dropped. Missing means it was tapped, so it goes in the middle. */
@@ -123,8 +127,8 @@ export function DrawTray({ onPen, onShape }: { onPen: () => void; onShape: (name
   );
 }
 
-/** Photos and stickers, in a panel big enough to look through. */
-export function AddTray({ media, events, used, filter, onFilter, onPhoto, onArt }: {
+/** Our photos, in a panel big enough to look through. */
+export function ImagesTray({ media, events, used, filter, onFilter, onPhoto }: {
   media: ReturnType<typeof useMedia>;
   events: TripEvent[];
   /** Photos that are already in the book */
@@ -132,37 +136,23 @@ export function AddTray({ media, events, used, filter, onFilter, onPhoto, onArt 
   filter: PhotoFilter;
   onFilter: (filter: PhotoFilter) => void;
   onPhoto: (photo: Media, spot: Spot) => void;
-  onArt: (name: string, spot: Spot) => void;
 }) {
-  const [tab, setTab] = useState<"photos" | "stickers">("photos");
   const [filtering, setFiltering] = useState(false);
   const photos = (media.rows ?? []).filter((item) => item.kind === "photo");
   const found = findPhotos(photos, filter, used);
-  const urls = usePhotoUrls(found.map((photo) => photo.id), "thumb");
   const filters = [filter.month, filter.event, filter.unusedOnly].filter(Boolean).length;
-
   return (
     <div className="tray big paper">
       <div className="tray-bar">
-        <Chips options={{ photos: "Photos", stickers: "Stickers" }} value={tab} onChange={setTab} />
-        {tab === "photos" && (
-          <div className="chips">
-            <button aria-expanded={filtering} aria-pressed={filters > 0} onClick={() => setFiltering(!filtering)}>Filters{filters > 0 && ` (${filters})`}</button>
-            <button onClick={() => showUploads(true)}>Upload</button>
-          </div>
-        )}
+        <h3>Images</h3>
+        <div className="chips">
+          <button aria-expanded={filtering} aria-pressed={filters > 0} onClick={() => setFiltering(!filtering)}>Filters{filters > 0 && ` (${filters})`}</button>
+          <button onClick={() => showUploads(true)}>Upload</button>
+        </div>
       </div>
-
-      {tab === "photos" && filtering && <Filters photos={photos} events={events} filter={filter} onFilter={onFilter} />}
-
-      <div key={tab} className="tray-scroll">
-        {tab === "stickers" ? (
-          <div className="tray-grid">
-            {Object.entries(art).map(([name, { label, picture }]) => (
-              <Draggable key={name} hold label={label} onPlace={(spot) => onArt(name, spot)}>{picture}</Draggable>
-            ))}
-          </div>
-        ) : media.failed ? (
+      {filtering && <Filters photos={photos} events={events} filter={filter} onFilter={onFilter} />}
+      <div className="tray-scroll">
+        {media.failed ? (
           <p className="empty">Couldn't load your photos. Refresh to try again.</p>
         ) : media.rows === null ? (
           <p className="empty">Loading photos...</p>
@@ -171,18 +161,9 @@ export function AddTray({ media, events, used, filter, onFilter, onPhoto, onArt 
         ) : found.length === 0 ? (
           <p className="empty">No photos match. <button className="link" onClick={() => onFilter(everyPhoto)}>Clear the filters</button></p>
         ) : (
-          byMonth(found).map(({ month, photos }) => (
-            <section key={month}>
-              <h3 className="tray-month">{monthLabel(month)} <small>{photos.length}</small></h3>
-              <div className="tray-grid photos">
-                {photos.map((photo) => (
-                  <Draggable key={photo.id} hold label={photo.caption ?? photo.original_filename} onPlace={(spot) => onPhoto(photo, spot)}>
-                    {urls[photo.id] ? <img src={urls[photo.id]} alt="" loading="lazy" draggable={false} /> : <span className="waiting" />}
-                  </Draggable>
-                ))}
-              </div>
-            </section>
-          ))
+          <PhotoMonths photos={found}>
+            {(photo, label, picture) => <Draggable key={photo.id} hold label={label} onPlace={(spot) => onPhoto(photo, spot)}>{picture}</Draggable>}
+          </PhotoMonths>
         )}
       </div>
       <Hint>Tap to add, or hold and drag onto the page</Hint>
@@ -190,24 +171,42 @@ export function AddTray({ media, events, used, filter, onFilter, onPhoto, onArt 
   );
 }
 
-function Filters({ photos, events, filter, onFilter }: { photos: Media[]; events: TripEvent[]; filter: PhotoFilter; onFilter: (filter: PhotoFilter) => void }) {
-  const months = byMonth(photos);
-  const inEvents = events.filter((event) => photos.some((photo) => photo.event_id === event.id));
+/** Every sticker, the last one used first, with any still being cut out before them. */
+export function StickersTray({ media, events, items, onPlace, onArt }: {
+  media: ReturnType<typeof useMedia>;
+  events: TripEvent[];
+  /** Everything in the book, to tell which stickers were used last */
+  items: PageItem[];
+  onPlace: (sticker: Media, spot: Spot) => void;
+  onArt: (name: string, spot: Spot) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const making = useMaking();
+  const stickers = byLastUsed((media.rows ?? []).filter((item) => item.kind === "sticker"), Object.keys(art), items);
+  const urls = usePhotoUrls(stickers.map((sticker) => sticker.media?.id ?? null), "thumb");
   return (
-    <div className="tray-filters">
-      <select aria-label="Month" value={filter.month} onChange={(event) => onFilter({ ...filter, month: event.target.value })}>
-        <option value="">Any month</option>
-        {months.map(({ month, photos }) => <option key={month} value={month}>{monthLabel(month)} ({photos.length})</option>)}
-      </select>
-      <select aria-label="Event" value={filter.event} onChange={(event) => onFilter({ ...filter, event: event.target.value })}>
-        <option value="">Any event</option>
-        {inEvents.map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
-        <option value="none">No event</option>
-      </select>
-      <div className="chips">
-        <button aria-pressed={filter.unusedOnly} onClick={() => onFilter({ ...filter, unusedOnly: !filter.unusedOnly })}>Not in the book yet</button>
-        {filter !== everyPhoto && <button className="link" onClick={() => onFilter(everyPhoto)}>Clear</button>}
+    <div className="tray big paper">
+      <div className="tray-bar"><h3>Stickers</h3></div>
+      <div className="tray-scroll">
+        {making.map(({ key, error }) => error && (
+          <p key={key} className="error" role="alert">{error} <button className="link" onClick={() => forgetFailure(key)}>OK</button></p>
+        ))}
+        <div className="tray-grid">
+          {canMakeStickers && <button className="tray-item make" onClick={() => setAdding(true)}><Icon d="M16 7V25M7 16H25" />Add sticker</button>}
+          {making.map(({ key, preview, error }) => !error && <span key={key} className="tray-item cutting" role="status" aria-label="Making a sticker">{preview && <img src={preview} alt="" />}</span>)}
+          {stickers.map(({ key, art: name, media }) =>
+            media ? (
+              <Draggable key={key} hold label={media.original_filename.replace(/\.png$/, "")} onPlace={(spot) => onPlace(media, spot)}>
+                {urls[media.id] ? <img src={urls[media.id]} alt="" draggable={false} /> : <span className="waiting" />}
+              </Draggable>
+            ) : (
+              <Draggable key={key} hold label={art[name]!.label} onPlace={(spot) => onArt(name, spot)}>{art[name]!.picture}</Draggable>
+            ),
+          )}
+        </div>
       </div>
+      <Hint>Tap to add, or hold and drag onto the page</Hint>
+      {adding && <AddSticker media={media} events={events} onPlace={(sticker) => onPlace(sticker, undefined)} onClose={() => setAdding(false)} />}
     </div>
   );
 }

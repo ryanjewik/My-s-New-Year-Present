@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "../Link";
 import { type BucketItem, byRelevance, whenLabel } from "../lib/bucket";
 import { toInputValue } from "../lib/countdown";
@@ -10,7 +10,10 @@ import { Modal, RemoveButton } from "./Modal";
 import { Page } from "./Page";
 
 const WIDGET_ITEMS = 3;
-const LINGER = 1200;
+/** Long enough for the petals and the row folding away. Matches "just-done" in app.css. */
+const LINGER = 1700;
+/** Where each petal flies to, in rem, and how much it spins */
+const burst = [[-1.6, -2.4, -120], [-0.4, -3.1, 80], [0.9, -3, 200], [2.2, -2.3, -60], [3, -1, 150], [2.7, 0.7, -200], [1.2, 1.7, 100], [-0.5, 1.6, -90], [-1.7, 0.4, 170]] as const;
 
 const bucketTable = (data: DataSource) => data.bucketList;
 
@@ -45,13 +48,19 @@ function useBucketList() {
     done: all
       .filter((item) => item.done_at && !lingering.includes(item.id))
       .sort((a, b) => b.done_at!.localeCompare(a.done_at!)),
+    isJustDone: (item: BucketItem) => item.done_at !== null && lingering.includes(item.id),
     add, change, remove, toggle,
   };
 }
 
-function Item({ item, onToggle, children }: { item: BucketItem; onToggle: () => void; children: ReactNode }) {
+function Item({ item, justDone, onToggle, children }: { item: BucketItem; justDone: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <li className={item.done_at ? "done" : ""}>
+    <li className={`${item.done_at ? "done" : ""} ${justDone ? "just-done" : ""}`}>
+      {justDone && (
+        <span className="burst" aria-hidden="true">
+          {burst.map(([x, y, spin], i) => <i key={i} style={{ "--x": `${x}rem`, "--y": `${y}rem`, "--spin": `${spin}deg` } as CSSProperties} />)}
+        </span>
+      )}
       <button className="box" role="checkbox" aria-checked={Boolean(item.done_at)} aria-label={`Done: ${item.title}`} onClick={onToggle} />
       {children}
       <small>
@@ -72,7 +81,7 @@ const Trouble = () => <p className="error" role="alert">Couldn't save that. Try 
 
 /** The most relevant few, on the home screen. */
 export function BucketWidget() {
-  const { loading, failed, error, open, toggle } = useBucketList();
+  const { loading, failed, error, open, isJustDone, toggle } = useBucketList();
   const shown = open.slice(0, WIDGET_ITEMS);
   const more = open.length - shown.length;
   return (
@@ -83,7 +92,7 @@ export function BucketWidget() {
       {!loading && !failed && open.length === 0 && <p>What should we do together?</p>}
       <ul className="bucket-items" aria-busy={loading}>
         {shown.map((item) => (
-          <Item key={item.id} item={item} onToggle={() => toggle(item)}><span>{item.title}</span></Item>
+          <Item key={item.id} item={item} justDone={isJustDone(item)} onToggle={() => toggle(item)}><span className="what"><span className="words">{item.title}</span></span></Item>
         ))}
       </ul>
       {error && <Trouble />}
@@ -92,15 +101,15 @@ export function BucketWidget() {
 }
 
 export function BucketList() {
-  const { loading, failed, error, open, done, add, change, remove, toggle } = useBucketList();
+  const { loading, failed, error, open, done, isJustDone, add, change, remove, toggle } = useBucketList();
   const [editing, setEditing] = useState<BucketItem | "new" | null>(null);
   const edited = editing === "new" ? null : editing;
 
   const rows = (items: BucketItem[]) =>
     items.map((item) => (
-      <Item key={item.id} item={item} onToggle={() => toggle(item)}>
-        <button className="title" onClick={() => setEditing(item)}>
-          {item.title}
+      <Item key={item.id} item={item} justDone={isJustDone(item)} onToggle={() => toggle(item)}>
+        <button className="title what" onClick={() => setEditing(item)}>
+          <span className="words">{item.title}</span>
           {item.notes && <small>{item.notes}</small>}
         </button>
       </Item>

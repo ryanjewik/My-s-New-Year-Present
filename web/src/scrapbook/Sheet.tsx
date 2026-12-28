@@ -1,6 +1,6 @@
-import { type CSSProperties, type PointerEvent, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { art } from "./art";
-import { type Box, type BookPage, type Content, type PageItem, type Point, type Stroke, PAGE, dragHandle, inLayers, move, moveAll, pinch, stretch, toPath } from "./geometry";
+import { type Box, type BookPage, type Content, type PageItem, type Point, type Stroke, PAGE, frameAround, inLayers, isFree, moveAll, pinchAll, scaleBy, stretch, toPath, transformAll, turnBy } from "./geometry";
 import { ShapeArt } from "./shapes";
 
 export const fonts: Record<string, { label: string; family: string }> = {
@@ -21,9 +21,20 @@ export function textStyle(content: Content): CSSProperties {
   };
 }
 
-type Handle = "corner" | "width" | "height";
-/** Which handles each kind of thing gets. Text only stretches sideways, since its height follows the words. */
-const handles: Partial<Record<PageItem["type"], Handle[]>> = { text: ["width", "corner"], shape: ["width", "height", "corner"] };
+type Handle = "corner" | "turn" | "width" | "height";
+/** Which handles one thing gets. Text only stretches sideways, since its height follows the words. */
+function handlesFor(item: PageItem): Handle[] {
+  if (item.type === "text") return ["turn", "width", "corner"];
+  return isFree(item) ? ["turn", "width", "height", "corner"] : ["turn", "corner"];
+}
+
+/** Where something is on the page that's open. Asks the browser how tall text is. */
+export function boxOnPage(item: PageItem): Box {
+  const { id, type, x, y, width, height, rotation, content } = item;
+  const words = type === "text" ? document.querySelector<HTMLElement>(`.sheets [data-item="${id}"]`) : null;
+  const wide = words?.closest<HTMLElement>("[data-page]")?.clientWidth;
+  return { x, y, width, height: words && wide ? (words.offsetHeight / wide) * PAGE.width : height, rotation, size: type === "text" ? content.size : undefined };
+}
 
 export interface Pen {
   color: string;
@@ -57,8 +68,8 @@ const across = (n: number) => `${(n / PAGE.width) * 100}cqw`;
 
 export function Sheet({ page, items, urls, actions, drawing }: Props) {
   const sheet = useRef<HTMLDivElement>(null);
-  /** Where things are while they're being moved */
-  const [draft, showDraft] = useState<Record<string, Box> | null>(null);
+  /** Where things are while they're being moved, and the frame around them */
+  const [draft, showDraft] = useState<{ boxes: Record<string, Box>; frame: Box } | null>(null);
   const [line, showLine] = useState<number[]>([]);
   // The latest values, for handlers that run before React has drawn the last move
   const latest = useRef({ draft, line });
@@ -67,7 +78,7 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
 
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{
-    ids: string[]; tapped: string | null; handle: Handle | null; boxes: Record<string, Box>; from: Point[]; moved: boolean; again: boolean; start: Point;
+    ids: string[]; tapped: string | null; handle: Handle | null; boxes: Record<string, Box>; frame: Box | null; from: Point[]; moved: boolean; again: boolean; start: Point;
   } | null>(null);
 
   function toPage(event: { clientX: number; clientY: number }): Point {
@@ -77,12 +88,23 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
 
   const selectedIds = actions?.selected ?? [];
   const isLocked = (item: PageItem) => actions?.isLocked(item) ?? item.is_locked;
+  /** Text is as tall as its words, which only the browser knows */
+  const [heights, setHeights] = useState<Record<string, number>>({});
   function boxOf(item: PageItem): Box {
-    const moving = latest.current.draft?.[item.id];
-    if (moving) return moving;
-    const { x, y, width, height, rotation, content } = item;
-    return { x, y, width, height, rotation, size: item.type === "text" ? content.size : undefined };
+    const moving = latest.current.draft?.boxes[item.id];
+    const isText = item.type === "text";
+    const { x, y, width, height, rotation, content } = moving ? { ...item, ...moving } : item;
+    return { x, y, width, height: (isText && heights[item.id]) || height, rotation, size: isText ? (moving?.size ?? content.size) : undefined };
   }
+  const picked = items.filter((item) => selectedIds.includes(item.id));
+  useLayoutEffect(() => {
+    const wide = sheet.current!.clientWidth;
+    const found = Object.fromEntries(picked.filter((item) => item.type === "text").map((item) => {
+      const words = sheet.current!.querySelector<HTMLElement>(`[data-item="${item.id}"]`);
+      return [item.id, words && wide ? (words.offsetHeight / wide) * PAGE.width : item.height];
+    }));
+    if (Object.entries(found).some(([id, height]) => Math.abs(height - (heights[id] ?? 0)) > 1)) setHeights({ ...heights, ...found });
+  });
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if ((!actions && !drawing) || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -101,7 +123,7 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
       const id = handle ? selectedIds[0]! : (target.closest<HTMLElement>("[data-item]")?.dataset.item ?? null);
       const again = id !== null && selectedIds.includes(id);
       const ids = again ? selectedIds : id ? actions!.onSelect(id) : [];
-      gesture.current = { ids, tapped: id, handle, boxes: {}, from: [], moved: false, again, start: point };
+      gesture.current = { ids, tapped: id, handle, boxes: {}, frame: null, from: [], moved: false, again, start: point };
     } else if (gesture.current && !gesture.current.tapped) {
       // Two fingers anywhere work on whatever is selected, since small things are hard to pinch
       gesture.current.ids = selectedIds;
@@ -114,6 +136,8 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
     const now = gesture.current;
     if (!now) return;
     now.boxes = Object.fromEntries(items.filter((item) => now.ids.includes(item.id) && !isLocked(item)).map((item) => [item.id, boxOf(item)]));
+    const boxes = Object.values(now.boxes);
+    now.frame = latest.current.draft?.frame ?? (boxes.length > 1 ? frameAround(boxes) : (boxes[0] ?? null));
     gesture.current!.from = [...pointers.current.values()];
   }
 
@@ -134,21 +158,20 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
     const now = gesture.current;
     if (!now) return;
     if (Math.hypot(point.x - now.start.x, point.y - now.start.y) > WOBBLE || pointers.current.size > 1) now.moved = true;
-    const ids = Object.keys(now.boxes);
-    if (ids.length === 0 || !now.moved) return;
+    const { frame, handle } = now;
+    if (!frame || !now.moved) return;
     const to = [...pointers.current.values()];
     const [from, first] = [now.from[0]!, to[0]!];
-    if (ids.length > 1) {
-      const moved = moveAll(Object.values(now.boxes), first.x - from.x, first.y - from.y);
-      return setDraft(Object.fromEntries(ids.map((id, i) => [id, moved[i]!])));
-    }
-    const old = now.boxes[ids[0]!]!;
-    const box =
-      to.length > 1 ? pinch(old, [from, now.from[1]!], [first, to[1]!])
-      : now.handle === "corner" ? dragHandle(old, from, first)
-      : now.handle ? stretch(old, now.handle, from, first)
-      : move(old, first.x - from.x, first.y - from.y);
-    setDraft({ [ids[0]!]: box });
+    const ids = Object.keys(now.boxes);
+    // The frame goes through the same change as what's inside it
+    const all = [...Object.values(now.boxes), frame];
+    const next =
+      to.length > 1 ? pinchAll(all, frame, [from, now.from[1]!], [first, to[1]!])
+      : handle === "corner" ? transformAll(all, frame, scaleBy(frame, from, first), 0)
+      : handle === "turn" ? transformAll(all, frame, 1, turnBy(frame, from, first))
+      : handle ? all.map((box) => stretch(box, handle, from, first))
+      : moveAll(all, first.x - from.x, first.y - from.y);
+    setDraft({ boxes: Object.fromEntries(ids.map((id, i) => [id, next[i]!])), frame: next.at(-1)! });
   }
 
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -166,7 +189,7 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
     gesture.current = null;
     if (!done || !actions) return;
     if (latest.current.draft) {
-      actions.onMove(latest.current.draft);
+      actions.onMove(latest.current.draft.boxes);
       setDraft(null);
     } else if (!done.moved) {
       const item = items.find((one) => one.id === done.tapped);
@@ -177,6 +200,10 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
       if (Math.abs(moved) > PAGE.width / 6) actions.onFlip(moved < 0 ? 1 : -1);
     }
   }
+
+  const free = picked.filter((item) => !isLocked(item));
+  const boxes = (free.length ? free : picked).map(boxOf);
+  const frame = boxes.length === 0 ? null : (draft?.frame ?? (boxes.length > 1 ? frameAround(boxes) : boxes[0]!));
 
   return (
     <div
@@ -191,7 +218,8 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
       <div className={`sheet-paper ${page.background_style}`} style={{ backgroundColor: page.background_color }}>
         {inLayers(items).map((item) => {
           const box = boxOf(item);
-          const selected = selectedIds.includes(item.id);
+          // One thing alone just has the frame around it
+          const selected = picked.length > 1 && selectedIds.includes(item.id);
           const locked = isLocked(item);
           return (
             <div
@@ -207,11 +235,6 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
               }}
             >
               <Piece item={item} box={box} url={urls[item.media_id ?? ""]} />
-              {selected && selectedIds.length === 1 && !locked && (handles[item.type] ?? ["corner"]).map((handle) => (
-                <span key={handle} data-handle={handle} className={`handle ${handle}`} aria-hidden="true">
-                  {handle === "corner" && <svg viewBox="0 0 32 32"><path d="M11 21L21 11M21 17V11H15M11 15V21H17" /></svg>}
-                </span>
-              ))}
             </div>
           );
         })}
@@ -221,11 +244,36 @@ export function Sheet({ page, items, urls, actions, drawing }: Props) {
           </svg>
         )}
       </div>
+      {frame && (
+        <div
+          className={`frame ${free.length === 0 ? "locked" : ""}`}
+          style={{
+            left: `${(frame.x / PAGE.width) * 100}%`,
+            top: `${(frame.y / PAGE.height) * 100}%`,
+            width: across(frame.width),
+            height: across(frame.height),
+            transform: `translate(-50%, -50%) rotate(${frame.rotation}deg)`,
+          }}
+        >
+          {free.length > 0 && (free.length === 1 ? handlesFor(free[0]!) : (["turn", "corner"] as Handle[])).map((handle) => (
+            <span key={handle} data-handle={handle} className={`handle ${handle}`} aria-hidden="true">
+              {handle === "corner" && <svg viewBox="0 0 32 32"><path d="M11 21L21 11M21 17V11H15M11 15V21H17" /></svg>}
+              {handle === "turn" && <svg viewBox="0 0 32 32"><path d="M22 12A8 8 0 1 0 24 17M23 7V12H18" /></svg>}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function Piece({ item: { type, content }, box, url }: { item: PageItem; box: Box; url?: string }) {
+function Piece(props: { item: PageItem; box: Box; url?: string }) {
+  const { flipX, flipY, opacity } = props.item.content;
+  const flip = flipX || flipY ? `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1})` : undefined;
+  return <div className="piece" style={{ transform: flip, opacity }}><Picture {...props} /></div>;
+}
+
+function Picture({ item: { type, content }, box, url }: { item: PageItem; box: Box; url?: string }) {
   if (type === "text") {
     const boxed = content.fill || content.outline;
     const style: CSSProperties = {
@@ -241,10 +289,17 @@ function Piece({ item: { type, content }, box, url }: { item: PageItem; box: Box
   if (type === "shape") return <ShapeArt content={content} width={box.width} height={box.height} />;
   if (type === "drawing") {
     const [width, height] = content.drawn ?? [1, 1];
-    return <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true"><Strokes strokes={content.strokes ?? []} /></svg>;
+    return <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true"><Strokes strokes={content.strokes ?? []} /></svg>;
   }
-  if (type === "sticker" && content.art) return art[content.art]?.picture ?? null;
-  const picture = url ? <img src={url} alt="" draggable={false} /> : <span className="waiting" />;
+  if (type === "sticker" && content.art) {
+    const drawn = art[content.art];
+    if (!drawn) return null;
+    // Drawn at its own proportions, then stretched to fit
+    const natural = box.width * drawn.shape;
+    return <div className="stretched" style={{ height: across(natural), transform: `scaleY(${box.height / natural})` }}>{drawn.picture}</div>;
+  }
+  const outlined = type === "sticker" && content.frame !== "plain";
+  const picture = url ? <img src={url} alt="" draggable={false} className={outlined ? "outlined" : ""} /> : <span className="waiting" />;
   return type === "photo" ? <div className={`mount ${content.frame ?? "polaroid"}`}>{picture}</div> : picture;
 }
 

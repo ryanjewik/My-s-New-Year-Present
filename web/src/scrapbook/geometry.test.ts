@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Box, PAGE, dragHandle, move, moveAll, photoHeight, pinch, stretch, tidyAngle, toDrawing, toPath } from "./geometry";
+import { type Box, PAGE, frameAround, lineUp, mirrorAll, move, moveAll, photoHeight, pinchAll, scaleBy, stretch, tidyAngle, toDrawing, toPath, transformAll, turnBy } from "./geometry";
 
 const box: Box = { x: 500, y: 500, width: 200, height: 100, rotation: 0 };
 
@@ -15,17 +15,44 @@ describe("moving and resizing", () => {
   });
 
   it("pinches bigger, turns, and follows the fingers", () => {
-    const result = pinch({ ...box, size: 40 }, [{ x: 400, y: 500 }, { x: 600, y: 500 }], [{ x: 550, y: 350 }, { x: 550, y: 750 }]);
+    const [result] = pinchAll([{ ...box, size: 40 }], box, [{ x: 400, y: 500 }, { x: 600, y: 500 }], [{ x: 550, y: 350 }, { x: 550, y: 750 }]);
     expect(result).toMatchObject({ x: 550, y: 550, width: 400, height: 200, size: 80, rotation: 90 });
   });
 
-  it("resizes from the corner around the center", () => {
-    expect(dragHandle(box, { x: 600, y: 550 }, { x: 700, y: 600 })).toMatchObject({ x: 500, y: 500, width: 400, height: 200, rotation: 0 });
+  it("resizes and turns a group around its middle, keeping its arrangement", () => {
+    const pair = [{ ...box, x: 400, size: 10 }, { ...box, x: 600 }];
+    const frame = frameAround(pair);
+    expect(frame).toMatchObject({ x: 500, y: 500, width: 400, height: 100 });
+    const bigger = transformAll(pair, frame, scaleBy(frame, { x: 700, y: 500 }, { x: 900, y: 500 }), 0);
+    expect(bigger.map(({ x, y, width, size }) => [x, y, width, size])).toEqual([[300, 500, 400, 20], [700, 500, 400, undefined]]);
+    const turned = transformAll(pair, frame, 1, turnBy(frame, { x: 500, y: 400 }, { x: 598, y: 498 }));
+    expect(turned.map((one) => [Math.round(one.x), Math.round(one.y), one.rotation])).toEqual([[500, 400, 90], [500, 600, 90]]);
   });
 
   it("stops before anything gets too small or huge", () => {
-    expect(dragHandle(box, { x: 600, y: 550 }, { x: 501, y: 500 }).height).toBeCloseTo(50);
-    expect(dragHandle(box, { x: 501, y: 500 }, { x: 1080, y: 500 }).width).toBeCloseTo(PAGE.width * 1.6);
+    const small = { ...box, width: 100, height: 100 };
+    expect(transformAll([box, small], box, 0.01, 0).map((one) => one.width)).toEqual([100, 50]);
+    expect(transformAll([box], box, 99, 0)[0]!.width).toBeCloseTo(PAGE.width * 1.8);
+    // Thin lines can still get shorter
+    expect(transformAll([{ ...box, height: 10 }], box, 0.5, 0)[0]!.width).toBe(100);
+  });
+
+  it("mirrors a group: places swap and tilts lean the other way", () => {
+    const pair = [{ ...box, x: 300, rotation: 0 }, { ...box, x: 600, y: 700, rotation: 0 }];
+    expect(mirrorAll(pair, "across").map(({ x, y }) => [x, y])).toEqual([[600, 500], [300, 700]]);
+    expect(mirrorAll(pair, "down").map(({ x, y }) => [x, y])).toEqual([[300, 700], [600, 500]]);
+    const tilted = { ...box, rotation: 30 };
+    expect(mirrorAll([tilted], "across")[0]).toMatchObject({ x: 500, y: 500, rotation: -30 });
+    expect(mirrorAll(mirrorAll([tilted], "down"), "down")[0]).toEqual(tilted);
+  });
+
+  it("lines things up with each other, or as one with the page", () => {
+    const pair = [{ ...box, x: 300 }, { ...box, x: 600, width: 400 }];
+    expect(lineUp(pair, "left", false).map(({ x }) => x)).toEqual([300, 400]);
+    expect(lineUp(pair, "right", false).map(({ x }) => x)).toEqual([700, 600]);
+    expect(lineUp(pair, "center", true).map(({ x }) => x)).toEqual([340, 640]);
+    expect(lineUp([box], "top", true)[0]).toMatchObject({ x: 500, y: 50 });
+    expect(frameAround(lineUp([{ ...box, rotation: 90 }], "left", true))).toMatchObject({ width: expect.closeTo(100), x: expect.closeTo(50) });
   });
 
   it("stretches one side and leaves the other where it was", () => {

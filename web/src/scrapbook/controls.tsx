@@ -1,6 +1,4 @@
 import type { ReactNode } from "react";
-import type { BookPage } from "./geometry";
-import type { BookData } from "./useBook";
 
 export interface Named {
   name: string;
@@ -29,33 +27,29 @@ export function Tool({ color, name, d, onClick, open }: { color: string; name: s
   return <button className={color} onClick={onClick} aria-expanded={open}><Icon d={d} />{name}</button>;
 }
 
-/** Round color buttons. With `none`, the first one clears the color. */
-export function Swatches({ label, colors, value, none, onChange }: {
+/** Round color buttons. With `none`, the first one clears the color. With `any`, the last one opens the device's color picker. */
+export function Swatches({ label, colors, value, none, any, onChange }: {
   label: string;
   colors: Named[];
   value?: string;
   none?: boolean;
+  any?: boolean;
   onChange: (color: string | undefined) => void;
 }) {
+  const isOther = Boolean(value) && !colors.some((color) => color.value === value);
   return (
     <div className="swatches" role="group" aria-label={label}>
       {none && <button type="button" className="no-color" aria-label="None" aria-pressed={!value} onClick={() => onChange(undefined)} />}
       {colors.map((color) => (
         <button type="button" key={color.value} aria-label={color.name} aria-pressed={value === color.value} style={{ background: color.value }} onClick={() => onChange(color.value)} />
       ))}
+      {any && (
+        <label className={`any-color ${isOther ? "on" : ""}`} title="Any color">
+          <input type="color" aria-label="Any color" value={value ?? "#000000"} onChange={(event) => onChange(event.target.value)} />
+          {isOther && <i style={{ background: value }} />}
+        </label>
+      )}
     </div>
-  );
-}
-
-/** The phone's own menu, dressed as a button, for choosing which page to copy to. */
-export function CopyTo({ book, current, nameOf, onCopy }: { book: BookData; current: BookPage; nameOf: (page: BookPage) => string; onCopy: (pageId: string) => void }) {
-  return (
-    <select className="copy-to" aria-label="Copy to" value="" onChange={(event) => onCopy(event.target.value)}>
-      <option value="" disabled hidden>Copy to</option>
-      {book.pages.map((page) => (
-        <option key={page.id} value={page.id} disabled={book.isPageLocked(page)}>{page === current ? "This page" : nameOf(page)}</option>
-      ))}
-    </select>
   );
 }
 

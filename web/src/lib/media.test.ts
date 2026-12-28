@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Media, type TripEvent, dayOf, groupPhotos, byMonth, everyPhoto, findPhotos } from "./media";
 
 const photo = (id: string, taken_at: string | null, extra: Partial<Media> = {}): Media => ({
-  id, kind: "photo", event_id: null, original_filename: `${id}.jpg`, width: 4, height: 3, taken_at,
+  id, kind: "photo", source_media_id: null, event_id: null, original_filename: `${id}.jpg`, width: 4, height: 3, taken_at,
   lat: null, lng: null, caption: null, on_timeline: true, created_at: "2026-12-28T12:00:00", ...extra,
 });
 const event = (id: string, starts_on: string, extra: Partial<TripEvent> = {}): TripEvent => ({

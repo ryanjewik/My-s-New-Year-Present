@@ -20,7 +20,7 @@ export function Sortable<T>({ items, keyOf, nameOf, lengthOf = () => 1, isFixed 
   const start = useRef<{ y: number; tops: number[]; heights: number[]; gap: number } | null>(null);
   const [drag, setDrag] = useState<{ from: number; length: number; to: number; by: number } | null>(null);
 
-  const scroller = () => list.current!.parentElement!;
+  const scroller = () => list.current!.closest<HTMLElement>(".drawer-scroll") ?? list.current!.parentElement!;
 
   function grab(event: PointerEvent<HTMLButtonElement>, from: number) {
     if (event.pointerType === "mouse" && event.button !== 0) return;

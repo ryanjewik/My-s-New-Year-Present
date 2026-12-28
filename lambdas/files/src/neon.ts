@@ -19,9 +19,9 @@ export async function verifiedToken(header: string | undefined): Promise<string 
   }
 }
 
-/** Reads from the database as the person who sent the token, so its access rules apply. */
-async function query<Row>(token: string, path: string): Promise<Row[]> {
-  const response = await fetch(`${dataUrl}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
+/** Uses the database as the person who sent the token, so its access rules apply. */
+export async function query<Row>(token: string, path: string, init: RequestInit = {}): Promise<Row[]> {
+  const response = await fetch(`${dataUrl}/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error(`Neon answered ${response.status}`);
   return (await response.json()) as Row[];
 }

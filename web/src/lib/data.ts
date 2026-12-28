@@ -4,6 +4,7 @@ import type { Media, TripEvent } from "./media";
 import { neon } from "./neon";
 import type { BookPage, PageItem } from "../scrapbook/geometry";
 import type { Group } from "../scrapbook/groups";
+import type { PageChange } from "../scrapbook/pageLog";
 import type { Visit } from "./visits";
 
 /** The everyday actions on one database table. */
@@ -17,6 +18,12 @@ export interface Table<Row extends { id: string }> {
   removeMany(ids: string[]): Promise<void>;
 }
 
+export interface Profile {
+  id: string;
+  display_name: string;
+  color: string;
+}
+
 export interface DataSource {
   visits: Table<Visit>;
   bucketList: Table<BucketItem>;
@@ -25,6 +32,10 @@ export interface DataSource {
   pages: Table<BookPage>;
   pageItems: Table<PageItem>;
   groups: Table<Group>;
+  getProfiles(): Promise<Profile[]>;
+  /** Some of a page's changes, newest first: the latest, or the ones just before a time. They can only be added, never changed. */
+  getPageChanges(pageId: string, count: number, before?: string): Promise<PageChange[]>;
+  addPageChanges(changes: Pick<PageChange, "page_id" | "summary" | "ops">[]): Promise<void>;
   /** The photo on the Wrapped card, if one has been picked. */
   getCoverPhotoId(): Promise<string | null>;
   getWrappedSlides(year: number): Promise<WrappedSlide[]>;
@@ -86,6 +97,22 @@ const live: DataSource = {
   pages: table<BookPage>("scrapbook_pages", "position"),
   pageItems: table<PageItem>("page_items", "z_index"),
   groups: table<Group>("scrapbook_groups"),
+
+  async getProfiles() {
+    const { data, error } = await client().from("profiles").select("*");
+    if (error) throw error;
+    return data;
+  },
+  async getPageChanges(pageId, count, before) {
+    const changes = client().from("page_changes").select("*").eq("page_id", pageId);
+    const { data, error } = await (before ? changes.lt("created_at", before) : changes).order("created_at", { ascending: false }).limit(count);
+    if (error) throw error;
+    return data;
+  },
+  async addPageChanges(changes) {
+    const { error } = await client().from("page_changes").insert(changes);
+    if (error) throw error;
+  },
 
   async getCoverPhotoId() {
     const { data, error } = await client().from("settings").select("cover_media_id").maybeSingle();

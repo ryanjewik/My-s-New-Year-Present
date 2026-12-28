@@ -1,24 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { everyPhoto } from "../lib/media";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Loading } from "../pages/Loading";
 import { Page } from "../pages/Page";
 import { useEvents, useMedia } from "../pages/Timeline";
+import { ArrangeTray } from "./ArrangeTray";
 import { art } from "./art";
 import { Book } from "./Book";
+import { START, dayOf, timeOf } from "./Changes";
 import { Icon, Swatches, Tool, Trouble, inks } from "./controls";
 import { Drawer, type DrawerTab, UndoRedo } from "./Drawer";
-import { type BookPage, type Box, type Content, type PageItem, type Stroke, PAGE, photoHeight, toDrawing } from "./geometry";
+import { type BookPage, type Box, type Content, type PageItem, type Stroke, PAGE, fitInside, frameAround, lineUp, mirrorAll, moveAll, photoHeight, toDrawing, transformAll } from "./geometry";
+import { type PageState, rewind } from "./pageLog";
 import { shapes } from "./shapes";
-import { type Pen, Sheet } from "./Sheet";
+import { type Pen, Sheet, boxOnPage } from "./Sheet";
 import { ShapePanel, TextPanel } from "./Styles";
-import { AddTray, DrawTray, type Spot } from "./Trays";
-import { type BookData, useBook } from "./useBook";
+import { DrawTray, ImagesTray, type Spot, StickersTray } from "./Trays";
+import { type BookData, type Clip, useBook } from "./useBook";
+import { usePageLog } from "./usePageLog";
 
 const pens = [{ name: "Thin", width: 6 }, { name: "Medium", width: 14 }, { name: "Thick", width: 32 }];
 
 /** What's open at the bottom, or the thing being restyled. */
-type Open = "add" | "draw" | { text: PageItem | null } | { shape: PageItem } | null;
+type Open = "stickers" | "images" | "draw" | "arrange" | { text: PageItem | null } | { shape: PageItem } | null;
 
 /** True when there's room for two pages. */
 function useOpenBook() {
@@ -46,7 +50,11 @@ export function Scrapbook() {
   const [strokes, setStrokes] = useState<Stroke[] | null>(null);
   // Kept here so closing the photos doesn't forget them
   const [filter, setFilter] = useState(everyPhoto);
-  const clipboard = useRef<PageItem[]>([]);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [copiedPages, setCopiedPages] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** The point in the page's change log being shown, if it isn't now */
+  const [showing, setShowing] = useState<string | null>(null);
 
   const { pages } = book;
   const at = Math.max(0, pages.findIndex((page) => page.id === currentId));
@@ -58,13 +66,27 @@ export function Scrapbook() {
   const pageLocked = current !== undefined && book.isPageLocked(current);
   const drawing = strokes !== null;
 
+  const log = usePageLog(current && (drawer === "changes" || showing) ? current.id : null, book.logged);
+  const showingAt = showing === START ? (log.changes?.length ?? -1) : (log.changes?.findIndex((change) => change.id === showing) ?? -1);
+  const now: PageState | null = current ? { page: current, items, groups: book.groupsOn(current.id) } : null;
+  const past = now && log.changes && showing && showingAt >= 0 ? rewind(now, log.changes.slice(0, showingAt).map((change) => change.ops)) : null;
+  const shownChange = log.changes?.[showingAt];
+  const when = shownChange ? `${dayOf(shownChange) === "Today" ? "" : `${dayOf(shownChange)}, `}${timeOf(shownChange)}` : "the start";
+
   // The pages either side too, so they're ready when a page turns
   const nearby = pages.slice(Math.max(0, first - perView), first + 2 * perView);
-  const urls = usePhotoUrls(nearby.flatMap((page) => book.itemsOn(page.id).map((item) => item.media_id)), "display");
+  const urls = usePhotoUrls([...nearby.flatMap((page) => book.itemsOn(page.id)), ...(past?.items ?? [])].map((item) => item.media_id), "display");
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   function goTo(id: string) {
     setCurrentId(id);
     setSelected([]);
+    setShowing(null);
   }
   function flip(by: 1 | -1) {
     const next = pages[first + by * perView];
@@ -95,11 +117,32 @@ export function Scrapbook() {
     setOpen(null);
   }
 
-  async function copyTo(copied: PageItem[], pageId: string) {
-    const ids = await book.copyItems(copied, pageId);
-    if (ids.length === 0) return;
-    setCurrentId(pageId);
-    setSelected(ids);
+  /** Copying only remembers. Letting go of the selection brings back the main tools, with Paste among them. */
+  function copy(copied: PageItem[]) {
+    setClip(book.copyItems(copied));
+    setSelected([]);
+    setOpen(null);
+    setNotice(`Copied ${copied.length === 1 ? "it" : `${copied.length} layers`}. Paste here or on any page.`);
+  }
+  async function paste(what = clip) {
+    if (!what || !current || pageLocked) return;
+    setOpen(null);
+    setSelected(await book.pasteItems(what, current.id));
+  }
+
+  /** Changes where the selected things are, all in one step */
+  const free = chosen.filter((item) => !book.isLayerLocked(item));
+  function arrange(what: string, change: (boxes: Box[]) => Box[], alter: (item: PageItem) => Partial<Content> = () => ({})) {
+    const boxes = change(free.map(boxOnPage));
+    const next = new Map(free.map((item, i) => [item.id, boxes[i]!]));
+    void book.changeItems(what, free, (item) => {
+      const { size, ...box } = next.get(item.id)!;
+      const altered = alter(item);
+      return { ...box, ...(Object.keys(altered).length > 0 && { content: { ...item.content, ...altered } }) };
+    });
+  }
+  function flipOver(way: "across" | "down") {
+    arrange("Flipped", (boxes) => mirrorAll(boxes, way), ({ content }) => (way === "across" ? { flipX: !content.flipX } : { flipY: !content.flipY }));
   }
 
   async function finishDrawing() {
@@ -109,7 +152,9 @@ export function Scrapbook() {
   }
 
   function saveMove(boxes: Record<string, Box>) {
-    void book.changeItems(book.items.filter((item) => boxes[item.id]), (item) => {
+    const moved = book.items.filter((item) => boxes[item.id]);
+    const isOnlyMoved = moved.every((item) => boxes[item.id]!.width === item.width && boxes[item.id]!.rotation === item.rotation && (item.type === "text" || boxes[item.id]!.height === item.height));
+    void book.changeItems(isOnlyMoved ? "Moved" : "Resized or turned", moved, (item) => {
       const { size, ...box } = boxes[item.id]!;
       return { ...box, ...(size && size !== item.content.size && { content: { ...item.content, size } }) };
     });
@@ -138,14 +183,22 @@ export function Scrapbook() {
     function onKey(event: KeyboardEvent) {
       // Not while typing a name or looking at a dialog
       if ((event.target as Element).closest?.("input, select, textarea, dialog") || document.querySelector("dialog[open]")) return;
+      // Nothing can be changed while looking at how a page was
+      if (past && event.key !== "Escape") return;
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.metaKey) {
         const command =
           key === "y" || (key === "z" && event.shiftKey) ? book.redo
           : key === "z" ? book.undo
           : key === "a" ? () => setSelected(items.map((item) => item.id))
-          : key === "c" && chosen.length ? () => void (clipboard.current = chosen)
-          : key === "v" && clipboard.current.length && current && !pageLocked ? () => copyTo(clipboard.current, current.id)
+          : key === "c" && chosen.length ? () => copy(chosen)
+          : key === "v" && clip ? () => paste()
+          : key === "d" && chosen.length ? () => paste(book.copyItems(chosen))
+          : key === "g" && chosen.length > 1 && current && !pageLocked ? () => {
+              const tools = book.layerTools(current.id);
+              const whole = tools.whole(chosen);
+              return whole ? tools.ungroup(whole) : tools.group(chosen);
+            }
           : null;
         if (!command) return;
         event.preventDefault();
@@ -153,6 +206,12 @@ export function Scrapbook() {
       } else if (event.key === "Escape") {
         setSelected([]);
         setOpen(null);
+        setShowing(null);
+      } else if (free.length && !pageLocked && event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        const by = event.shiftKey ? 40 : 8;
+        const [x, y] = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[event.key]!;
+        arrange("Moved", (boxes) => moveAll(boxes, x!, y!));
       } else if (chosen.length && !pageLocked && (event.key === "Delete" || event.key === "Backspace")) {
         event.preventDefault();
         void book.removeItems(chosen.filter((item) => !book.isLayerLocked(item)));
@@ -183,10 +242,10 @@ export function Scrapbook() {
   const sheet = (page: BookPage, live: boolean) => (
     <div className="sheet-holder" onPointerDownCapture={() => live && page !== current && !drawing && goTo(page.id)}>
       <Sheet
-        page={page}
-        items={book.itemsOn(page.id)}
+        page={past && page === current ? past.page : page}
+        items={past && page === current ? past.items : book.itemsOn(page.id)}
         urls={urls}
-        actions={drawing || !live ? undefined : {
+        actions={drawing || !live || (past && page === current) ? undefined : {
           selected: page === current ? chosen.map((item) => item.id) : [],
           onSelect: (id) => select(page, id),
           onMove: saveMove,
@@ -205,10 +264,33 @@ export function Scrapbook() {
         <button className="round" onClick={() => flip(-1)} disabled={first === 0 || drawing} aria-label="Previous page"><Icon d="M20 7L11 16L20 25" /></button>
         <span>{last - first > 1 ? `Pages ${first + 1} and ${last}` : `Page ${first + 1}`} of {pages.length}</span>
         <button className="round" onClick={() => flip(1)} disabled={last >= pages.length || drawing} aria-label="Next page"><Icon d="M12 7L21 16L12 25" /></button>
-        <UndoRedo book={book} disabled={drawing} />
+        <UndoRedo book={book} disabled={drawing || past !== null} />
       </div>
 
-      <Drawer tab={drawer} onTab={setDrawer} book={book} current={current} selected={selected} onSelect={setSelected} onGo={goTo} onCopyTo={(some, pageId) => void copyTo(some, pageId)} />
+      <Drawer
+        tab={drawer}
+        onTab={(tab) => {
+          setDrawer(tab);
+          if (tab !== "changes") setShowing(null);
+        }}
+        book={book} current={current} selected={selected} onSelect={setSelected} onGo={goTo}
+        onCopy={copy}
+        onPaste={clip ? () => void paste() : undefined}
+        copiedPages={copiedPages}
+        onCopyPages={(ids) => {
+          setCopiedPages(ids);
+          setNotice(`Copied ${ids.length === 1 ? "the page" : `${ids.length} pages`}. Paste puts ${ids.length === 1 ? "it" : "them"} after the page that's open.`);
+        }}
+        log={log}
+        showing={showing}
+        onShow={(id) => {
+          setShowing(id);
+          setSelected([]);
+          setOpen(null);
+          // On a phone the drawer would cover the page
+          if (!twoUp && id) setDrawer(null);
+        }}
+      />
 
       <div className="sheets">
         <Book pages={pages} first={first} twoUp={twoUp} current={current} sheet={sheet} onAdd={() => void addPage()} />
@@ -230,8 +312,20 @@ export function Scrapbook() {
             }}
           />
         )}
-        {open === "add" && (
-          <AddTray
+        {open === "stickers" && (
+          <StickersTray
+            media={media}
+            events={events.rows ?? []}
+            items={book.items}
+            onPlace={(sticker, spot) => void place("sticker", fitInside(sticker, 460), {}, spot, sticker.id)}
+            onArt={(name, spot) => {
+              const width = name.startsWith("tape") ? 340 : 240;
+              void place("sticker", { width, height: width * art[name]!.shape }, { art: name }, spot);
+            }}
+          />
+        )}
+        {open === "images" && (
+          <ImagesTray
             media={media}
             events={events.rows ?? []}
             used={new Set(book.items.flatMap((item) => item.media_id ?? []))}
@@ -241,17 +335,28 @@ export function Scrapbook() {
               const width = photo.height > photo.width ? 420 : 540;
               void place("photo", { width, height: photoHeight(width, photo, "polaroid") }, { frame: "polaroid" }, spot, photo.id);
             }}
-            onArt={(name, spot) => {
-              const width = name.startsWith("tape") ? 340 : 240;
-              void place("sticker", { width, height: width * art[name]!.shape }, { art: name }, spot);
-            }}
           />
         )}
+        {open === "arrange" && free.length > 0 && !pageLocked && (
+          <ArrangeTray
+            chosen={free}
+            onLayer={(way, allTheWay) => void book.moveThroughLayers(free, way, allTheWay)}
+            onFlip={flipOver}
+            onTurn={(turn) => {
+              if (turn === "straight") return arrange("Straightened", (boxes) => boxes.map((box) => ({ ...box, rotation: 0 })));
+              arrange("Turned", (boxes) => transformAll(boxes, boxes.length > 1 ? frameAround(boxes) : boxes[0]!, 1, turn === "left" ? -90 : 90));
+            }}
+            onLineUp={(side) => arrange("Lined up", (boxes) => lineUp(boxes, side, free.length === 1 || book.layerTools(current.id).whole(free) !== null))}
+            onFree={(isFree) => void book.changeItems("Changed", free, ({ content }) => ({ content: { ...content, free: isFree } }))}
+            onOpacity={(opacity) => void book.changeItems("Changed", free, ({ content }) => ({ content: { ...content, opacity } }))}
+          />
+        )}
+        {notice && <p className="notice-pill" role="status">{notice}</p>}
 
         {drawing ? (
           <div className="tools">
             <div className="tool-row">
-              <Swatches label="Pen color" colors={inks} value={pen.color} onChange={(color) => color && setPen({ ...pen, color })} />
+              <Swatches label="Pen color" any colors={inks} value={pen.color} onChange={(color) => color && setPen({ ...pen, color })} />
             </div>
             <div className="tool-row">
               {pens.map(({ name, width }) => (
@@ -264,6 +369,12 @@ export function Scrapbook() {
               <button className="button" onClick={() => void finishDrawing()}>Done</button>
             </div>
           </div>
+        ) : past && now ? (
+          <div className="locked-page">
+            <span role="status">{shownChange ? `After "${shownChange.summary}", ${when}` : "How it looked at the start"}</span>
+            <button className="button quiet" onClick={() => { setShowing(null); if (!twoUp) setDrawer("changes"); }}>Cancel</button>
+            <button className="button" disabled={pageLocked} onClick={() => { void book.goBack(now, past, when); setShowing(null); }}>Go back to this</button>
+          </div>
         ) : pageLocked ? (
           <div className="locked-page">
             <span>This page is locked.</span>
@@ -273,17 +384,20 @@ export function Scrapbook() {
           <ItemTools
             chosen={chosen}
             book={book}
-            photo={media.rows?.find((photo) => photo.id === chosen[0]!.media_id)}
+            photo={media.rows?.find((one) => one.id === chosen[0]!.media_id)}
             onEdit={() => restyle(chosen[0]!)}
-            onCopy={() => void copyTo(chosen, current.id)}
-            onDone={() => setSelected([])}
+            arranging={open === "arrange"}
+            onArrange={() => setOpen(open === "arrange" ? null : "arrange")}
+            onCopy={() => copy(chosen)}
+            onDone={() => { setSelected([]); setOpen(null); }}
           />
         ) : (
           <div className="toolbar" role="toolbar" aria-label="Page tools">
-            <Tool color="pink" name="Pages" d="M5 7H27M5 16H27M5 25H27" open={drawer === "pages"} onClick={() => setDrawer(drawer === "pages" ? null : "pages")} />
+            <Tool color="pink" name="Stickers" d="M16 6L19 13L27 14L21 19L23 27L16 23L9 27L11 19L5 14L13 13Z" open={open === "stickers"} onClick={() => setOpen(open === "stickers" ? null : "stickers")} />
             <Tool color="yellow" name="Text" d="M6 6H26M16 6V27" onClick={() => setOpen({ text: null })} />
             <Tool color="green" name="Draw" d="M5 27C11 27 9 21 14 19L25 7L28 10L17 21C16 25 11 28 5 27" open={open === "draw"} onClick={() => setOpen(open === "draw" ? null : "draw")} />
-            <Tool color="blue" name="Add" d="M16 5V27M5 16H27" open={open === "add"} onClick={() => setOpen(open === "add" ? null : "add")} />
+            <Tool color="blue" name="Images" d="M5 6H27V26H5ZM5 21L12 14L19 21L22 18L27 23M21 11v.01" open={open === "images"} onClick={() => setOpen(open === "images" ? null : "images")} />
+            {clip && <Tool color="pink" name="Paste" d="M11 7H7V27H25V7H21M11 4H21V10H11ZM12 18H20M16 14V22" onClick={() => void paste()} />}
           </div>
         )}
       </div>
@@ -294,7 +408,7 @@ export function Scrapbook() {
           onClose={() => setOpen(null)}
           onSave={(content) => {
             setOpen(null);
-            if (open.text) void book.changeItems([open.text], () => ({ content }));
+            if (open.text) void book.changeItems("Changed", [open.text], () => ({ content }));
             else void place("text", { width: 640, height: 120 }, { size: 72, ...content });
           }}
         />
@@ -305,7 +419,7 @@ export function Scrapbook() {
           onClose={() => setOpen(null)}
           onSave={(content) => {
             setOpen(null);
-            void book.changeItems([open.shape], () => ({ content }));
+            void book.changeItems("Changed", [open.shape], () => ({ content }));
           }}
         />
       )}
@@ -314,10 +428,12 @@ export function Scrapbook() {
 }
 
 /** What you can do with whatever's selected: one thing, several, or a group. */
-function ItemTools({ chosen, book, photo, onEdit, onCopy, onDone }: {
+function ItemTools({ chosen, book, photo, arranging, onArrange, onEdit, onCopy, onDone }: {
   chosen: PageItem[];
   book: BookData;
   photo?: { width: number; height: number };
+  arranging: boolean;
+  onArrange: () => void;
   onEdit: () => void;
   onCopy: () => void;
   onDone: () => void;
@@ -326,10 +442,14 @@ function ItemTools({ chosen, book, photo, onEdit, onCopy, onDone }: {
   const free = chosen.filter((item) => !book.isLayerLocked(item));
   const whole = tools.whole(chosen);
   const item = chosen.length === 1 ? chosen[0]! : null;
-  const frame = item?.content.frame ?? "polaroid";
+  // Photos have a polaroid frame and cut-outs a white outline, unless they're plain
+  const plain = item?.content.frame === "plain";
   function switchFrame() {
-    const next = frame === "polaroid" ? "plain" : "polaroid";
-    void book.changeItems([item!], ({ content, width }) => ({ content: { ...content, frame: next }, ...(photo && { height: photoHeight(width, photo, next) }) }));
+    const frame = plain ? "polaroid" : "plain";
+    void book.changeItems("Changed", [item!], ({ type, content, width }) => ({
+      content: { ...content, frame },
+      ...(type === "photo" && photo && { height: photoHeight(width, photo, frame) }),
+    }));
   }
   return (
     <div className="toolbar item-tools" role="toolbar" aria-label={item ? "Selected item" : `${chosen.length} selected`}>
@@ -337,12 +457,11 @@ function ItemTools({ chosen, book, photo, onEdit, onCopy, onDone }: {
         <>
           {item?.type === "text" && <Tool color="yellow" name="Edit" d="M6 26L8 19L21 6L26 11L13 24Z" onClick={onEdit} />}
           {item?.type === "shape" && <Tool color="yellow" name="Color" d="M16 5C16 5 7 15 7 20A9 9 0 0 0 25 20C25 15 16 5 16 5Z" onClick={onEdit} />}
-          {item?.type === "photo" && <Tool color="yellow" name={frame === "polaroid" ? "No frame" : "Frame"} d="M6 5H26V27H6ZM10 9H22V20H10Z" onClick={switchFrame} />}
+          {item?.media_id && <Tool color="yellow" name={item.type === "photo" ? (plain ? "Frame" : "No frame") : plain ? "Outline" : "No outline"} d="M6 5H26V27H6ZM10 9H22V20H10Z" onClick={switchFrame} />}
           {!item && (whole
             ? <Tool color="yellow" name="Ungroup" d="M5 5H16V16H5ZM19 19H27V27H19Z" onClick={() => void tools.ungroup(whole)} />
             : <Tool color="yellow" name="Group" d="M5 5H19V19H5ZM13 13H27V27H13Z" onClick={() => void tools.group(chosen)} />)}
-          <Tool color="blue" name="Up" d="M16 25V7M9 14L16 7L23 14" onClick={() => void book.nudgeItems(chosen, 1)} />
-          <Tool color="blue" name="Down" d="M16 7V25M9 18L16 25L23 18" onClick={() => void book.nudgeItems(chosen, -1)} />
+          <Tool color="blue" name="Arrange" d="M16 5V27M5 16H27M12 9L16 5L20 9M12 23L16 27L20 23M9 12L5 16L9 20M23 12L27 16L23 20" open={arranging} onClick={onArrange} />
           <Tool color="blue" name="Copy" d="M11 11H26V27H11ZM21 11V5H6V21H11" onClick={onCopy} />
         </>
       )}

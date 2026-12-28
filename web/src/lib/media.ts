@@ -1,6 +1,8 @@
 export interface Media {
   id: string;
   kind: "photo" | "sticker";
+  /** The photo a sticker was cut from */
+  source_media_id: string | null;
   event_id: string | null;
   original_filename: string;
   width: number;

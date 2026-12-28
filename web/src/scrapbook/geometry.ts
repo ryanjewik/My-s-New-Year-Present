@@ -36,7 +36,14 @@ export interface Content {
   outline?: string;
   outlineWidth?: number;
   dashed?: boolean;
+  /** On a photo: its border. On a cut-out: "plain" leaves off the white outline. */
   frame?: "polaroid" | "plain";
+  flipX?: boolean;
+  flipY?: boolean;
+  /** Can be stretched out of its own proportions. Shapes can unless this is false, other things only when it's true. */
+  free?: boolean;
+  /** 1 or missing is solid */
+  opacity?: number;
   art?: string;
   /** The size a drawing was made at, so it can be scaled later */
   drawn?: [number, number];
@@ -65,6 +72,8 @@ export interface PageItem extends Omit<Box, "size"> {
   /** What it's called in the list of layers, if it's been named */
   name: string | null;
   group_id: string | null;
+  /** When it was put on the page */
+  created_at: string;
 }
 
 export interface Point {
@@ -90,35 +99,94 @@ export function moveAll<T extends Point>(boxes: T[], dx: number, dy: number): T[
   return boxes.map((box) => ({ ...box, x: box.x + across, y: box.y + down }));
 }
 
+const wrap = (angle: number) => ((((angle + 180) % 360) + 360) % 360) - 180;
+
 /** Between -180 and 180, clicking into place near a right angle. */
 export function tidyAngle(angle: number): number {
-  const turned = ((((angle + 180) % 360) + 360) % 360) - 180;
+  const turned = wrap(angle);
   const square = Math.round(turned / 90) * 90;
   return Math.abs(turned - square) < 3 ? (square === -180 ? 180 : square) : turned;
 }
 
-function resize(box: Box, scale: number, turn: number): Box {
-  const smallest = 50 / Math.min(box.width, box.height);
-  const by = clamp(scale, Math.min(1, smallest), (PAGE.width * 1.6) / box.width);
-  return {
-    ...box,
-    width: box.width * by,
-    height: box.height * by,
-    ...(box.size && { size: box.size * by }),
-    rotation: tidyAngle(box.rotation + turn),
-  };
+const radians = (angle: number) => (angle * Math.PI) / 180;
+
+/** Resizes and turns things together around one point, so they keep their arrangement. */
+export function transformAll(boxes: Box[], around: Point, scale: number, turn: number): Box[] {
+  const longest = boxes.map((box) => Math.max(box.width, box.height));
+  const by = clamp(scale, Math.min(1, 50 / Math.min(...longest)), Math.max(1, (PAGE.width * 1.8) / Math.max(...longest)));
+  const [cos, sin] = [Math.cos(radians(turn)) * by, Math.sin(radians(turn)) * by];
+  const moved = boxes.map((box) => {
+    const [dx, dy] = [box.x - around.x, box.y - around.y];
+    return {
+      ...box,
+      x: around.x + dx * cos - dy * sin,
+      y: around.y + dx * sin + dy * cos,
+      width: box.width * by,
+      height: box.height * by,
+      ...(box.size && { size: box.size * by }),
+      rotation: turn ? wrap(box.rotation + turn) : box.rotation,
+    };
+  });
+  return moveAll(moved, 0, 0);
 }
+
+/** How far to turn, clicking into place when `frame` gets near a right angle. */
+export const tidyTurn = (frame: Box, turn: number) => tidyAngle(frame.rotation + turn) - frame.rotation;
+
+/** Dragging the corner handle: how much bigger or smaller that makes the frame. */
+export const scaleBy = (frame: Box, from: Point, to: Point) => distance(frame, to) / Math.max(1, distance(frame, from));
+
+/** Dragging the turning handle around the frame's middle. */
+export const turnBy = (frame: Box, from: Point, to: Point) => tidyTurn(frame, degrees(frame, to) - degrees(frame, from));
 
 /** Two fingers: move, resize and turn all at once. */
-export function pinch(box: Box, from: [Point, Point], to: [Point, Point]): Box {
+export function pinchAll(boxes: Box[], frame: Box, from: [Point, Point], to: [Point, Point]): Box[] {
   const [start, end] = [middle(...from), middle(...to)];
-  const scaled = resize(box, distance(...to) / Math.max(1, distance(...from)), degrees(...to) - degrees(...from));
-  return move(scaled, end.x - start.x, end.y - start.y);
+  const turned = transformAll(boxes, frame, distance(...to) / Math.max(1, distance(...from)), tidyTurn(frame, degrees(...to) - degrees(...from)));
+  return moveAll(turned, end.x - start.x, end.y - start.y);
 }
 
-/** Dragging the corner handle: resize and turn around the center. */
-export function dragHandle(box: Box, from: Point, to: Point): Box {
-  return resize(box, distance(box, to) / Math.max(1, distance(box, from)), degrees(box, to) - degrees(box, from));
+/** The upright box that fits around everything, however it's turned. */
+export function frameAround(boxes: Box[]): Box {
+  const sides = boxes.map((box) => {
+    const [cos, sin] = [Math.abs(Math.cos(radians(box.rotation))), Math.abs(Math.sin(radians(box.rotation)))];
+    const [across, down] = [(box.width * cos + box.height * sin) / 2, (box.width * sin + box.height * cos) / 2];
+    return { left: box.x - across, right: box.x + across, top: box.y - down, bottom: box.y + down };
+  });
+  const [left, right] = [Math.min(...sides.map((side) => side.left)), Math.max(...sides.map((side) => side.right))];
+  const [top, bottom] = [Math.min(...sides.map((side) => side.top)), Math.max(...sides.map((side) => side.bottom))];
+  return { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top, rotation: 0 };
+}
+
+/** Swaps sides around the middle of them all, like a mirror. Whoever draws them has to flip each picture too. */
+export function mirrorAll<T extends Box>(boxes: T[], way: "across" | "down"): T[] {
+  const { x, y } = frameAround(boxes);
+  return boxes.map((box) => ({
+    ...box,
+    ...(way === "across" ? { x: 2 * x - box.x } : { y: 2 * y - box.y }),
+    rotation: box.rotation === 180 ? 180 : 0 - box.rotation,
+  }));
+}
+
+export type Side = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+/** Lines things up along a side: with the page when they move `asOne`, otherwise with each other. */
+export function lineUp<T extends Box>(boxes: T[], side: Side, asOne: boolean): T[] {
+  const around = frameAround(boxes);
+  const goal: Box = asOne ? { x: PAGE.width / 2, y: PAGE.height / 2, ...PAGE, rotation: 0 } : around;
+  const away = (box: Box): [number, number] => {
+    const own = frameAround([box]);
+    const across = (goal.width - own.width) / 2;
+    const down = (goal.height - own.height) / 2;
+    if (side === "left") return [goal.x - across - own.x, 0];
+    if (side === "right") return [goal.x + across - own.x, 0];
+    if (side === "center") return [goal.x - own.x, 0];
+    if (side === "top") return [0, goal.y - down - own.y];
+    if (side === "bottom") return [0, goal.y + down - own.y];
+    return [0, goal.y - own.y];
+  };
+  if (asOne) return moveAll(boxes, ...away(around));
+  return boxes.map((box) => move(box, ...away(box)) as T);
 }
 
 /** Dragging a side handle: stretch one way, with the opposite side staying put. */
@@ -135,6 +203,12 @@ export function stretch(box: Box, side: "width" | "height", from: Point, to: Poi
 export function photoHeight(width: number, photo: { width: number; height: number }, frame: Content["frame"]): number {
   const shape = photo.height / photo.width;
   return frame === "polaroid" ? width * (0.91 * shape + 0.045 + 0.16) : width * shape;
+}
+
+/** A size in the same shape, with its longer side this long. */
+export function fitInside({ width, height }: { width: number; height: number }, longest: number) {
+  const scale = longest / Math.max(width, height);
+  return { width: width * scale, height: height * scale };
 }
 
 /** Turns loose strokes on the page into one item that fits around them. */
@@ -175,5 +249,7 @@ export function toPath(points: number[]): string {
   const [lastX, lastY] = at(count - 1);
   return `${path}L${lastX} ${lastY}`;
 }
+
+export const isFree = ({ type, content }: PageItem) => content.free ?? type === "shape";
 
 export const inLayers = (items: PageItem[]) => [...items].sort((a, b) => a.z_index - b.z_index || a.id.localeCompare(b.id));

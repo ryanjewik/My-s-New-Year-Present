@@ -17,3 +17,6 @@ calls-*.xml
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# The background removal model is 179 MB. Get it with: npm run model
+/lambdas/stickers/model/

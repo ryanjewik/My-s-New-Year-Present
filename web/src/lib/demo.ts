@@ -3,6 +3,7 @@ import wrapped from "../wrapped/slides.2026.json";
 import type { BucketItem } from "./bucket";
 import type { BookPage, PageItem } from "../scrapbook/geometry";
 import type { Group } from "../scrapbook/groups";
+import type { PageChange } from "../scrapbook/pageLog";
 import type { DataSource, Table } from "./data";
 import type { Media, TripEvent } from "./media";
 import type { UploadEvents } from "./photos";
@@ -55,6 +56,17 @@ export async function sampleUpload(file: File, { onPreview, onProgress }: Upload
   return { takenAt: null, lat: null, lng: null };
 }
 
+/** Pretends to cut out a photo. The first sample photo has nothing to cut out. */
+export async function sampleSticker(source: Media | File): Promise<{ sticker: Media }> {
+  const id = source instanceof File ? null : source.id;
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  if (id === "sample-0") throw Object.assign(new Error("Pretend failure"), { status: 422 });
+  const sticker = await demo.media.add({ kind: "sticker", source_media_id: id, on_timeline: false, width: 200, height: 260, original_filename: "sample sticker.png", created_at: new Date().toISOString() });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" width="200" height="260"><circle cx="100" cy="70" r="66" fill="#c98a5b"/><path d="M8 256Q10 130 100 130T192 256Z" fill="${shades[(Number(id?.split("-")[1]) || 0) % 5]}"/></svg>`;
+  uploaded.set(sticker.id, `data:image/svg+xml,${encodeURIComponent(svg)}`);
+  return { sticker };
+}
+
 /** Plain colored pictures standing in for photos. */
 export function samplePhotos(ids: string[]): Record<string, string> {
   return Object.fromEntries(
@@ -70,10 +82,19 @@ export function samplePhotos(ids: string[]): Record<string, string> {
 
 const day = (on: string, at: string, extra: Partial<Media> = {}): Partial<Media> => ({ taken_at: `${on}T${at}`, ...extra });
 
+let changes: PageChange[] = [];
+
 export const demo: DataSource = {
+  getProfiles: async () => [{ id: "me", display_name: "Ryan", color: "#64b5e7" }],
+  getPageChanges: async (pageId, count, before) => changes.filter((change) => change.page_id === pageId && (!before || change.created_at < before)).slice(0, count),
+  addPageChanges: async (added) => {
+    // Never two at the same time, like the real database
+    const time = Math.max(Date.now(), changes[0] ? Date.parse(changes[0].created_at) + 1 : 0);
+    changes = [...added.map((change) => ({ ...structuredClone(change), id: crypto.randomUUID(), created_by: "me", created_at: new Date(time).toISOString() })), ...changes];
+  },
   media: sample<Media>(
     {
-      kind: "photo", event_id: null, original_filename: "sample.jpg", width: 400, height: 300, taken_at: null,
+      kind: "photo", source_media_id: null, event_id: null, original_filename: "sample.jpg", width: 400, height: 300, taken_at: null,
       lat: null, lng: null, caption: null, on_timeline: true, created_at: "2026-12-28T00:00:00Z",
     },
     [
@@ -98,7 +119,7 @@ export const demo: DataSource = {
   ),
   pages: sample<BookPage>({ position: 0, title: null, background_color: "#fffdf8", background_style: "plain", is_locked: false, group_id: null }, []),
   pageItems: sample<PageItem>(
-    { page_id: "", type: "text", media_id: null, x: 0, y: 0, width: 1, height: 1, rotation: 0, z_index: 0, is_locked: false, content: {}, name: null, group_id: null },
+    { page_id: "", type: "text", media_id: null, x: 0, y: 0, width: 1, height: 1, rotation: 0, z_index: 0, is_locked: false, content: {}, name: null, group_id: null, created_at: "2026-12-28T00:00:00Z" },
     [],
   ),
   groups: sample<Group>({ page_id: null, name: "", is_locked: false }, []),

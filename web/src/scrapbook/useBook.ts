@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { type DataSource, type Table, getData } from "../lib/data";
 import { useRows } from "../lib/useRows";
-import { type BookPage, type PageItem, PAGE, inLayers } from "./geometry";
+import { type BookPage, type PageItem, inLayers, moveAll } from "./geometry";
 import { type Group, type Member, copyMembers, gather, insertAt, nudge, renumber, wholeGroup } from "./groups";
 import { type Op, type Step, type TableName, applied, changing, invert, isEmpty } from "./history";
+import { nameAll } from "./names";
+import { type PageState, byPage, stepBetween } from "./pageLog";
 
 /** Often enough that adding to a page together feels live. */
 const REFRESH_EVERY = 5000;
@@ -16,6 +18,18 @@ const groupsTable = (data: DataSource) => data.groups;
 type ItemValues = Pick<PageItem, "page_id" | "type" | "media_id" | "content" | "x" | "y" | "width" | "height"> & Partial<PageItem>;
 
 const blankItem = { rotation: 0, is_locked: false, name: null, group_id: null };
+
+/** Something done to the book, with what it's called in the change log. */
+interface Done {
+  summary: string;
+  step: Step;
+}
+
+/** Layers that have been copied, as they were then, with any whole groups among them. */
+export interface Clip {
+  items: PageItem[];
+  groups: Group[];
+}
 
 /** Saves one change. Throws if any of it didn't work. */
 async function send(data: DataSource, op: Op) {
@@ -52,10 +66,14 @@ export function useBook() {
   const tables = { pages: pageRows, pageItems: itemRows, groups: groupRows };
   const [failed, setFailed] = useState(false);
   const [counts, setCounts] = useState({ undo: 0, redo: 0 });
-  const past = useRef<Step[]>([]);
-  const future = useRef<Step[]>([]);
+  /** Goes up each time something is added to the change log */
+  const [logged, setLogged] = useState(0);
+  const past = useRef<Done[]>([]);
+  const future = useRef<Done[]>([]);
   /** Saves go one after another, so quick changes can't arrive in the wrong order */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** The highest layer given out on each page, so things added in a hurry never share one */
+  const tops = useRef(new Map<string, number>());
 
   const recount = () => setCounts({ undo: past.current.length, redo: future.current.length });
 
@@ -64,13 +82,19 @@ export function useBook() {
   }
 
   /** Shows a step at once and saves it behind the scenes, putting things back if that fails. */
-  async function save(step: Step): Promise<"saved" | "impossible" | "failed"> {
+  async function save({ summary, step }: Done): Promise<"saved" | "impossible" | "failed"> {
     setFailed(false);
+    const changes = [...byPage(step, items, groups)].map(([page_id, ops]) => ({ page_id, summary, ops }));
     const used = [...new Set(step.map((op) => op.table))].map((name: TableName) => tables[name]);
     const holds = used.map((table) => table.hold());
     show(step);
     const sent = queue.current.then(async () => sendAll(await getData(), step));
-    queue.current = sent.catch(() => {});
+    // The change itself matters more than its line in the log, so failing here isn't a failure
+    queue.current = sent.then(async () => {
+      if (changes.length === 0) return;
+      await (await getData()).addPageChanges(changes);
+      setLogged((count) => count + 1);
+    }).catch(console.error);
     try {
       await sent;
       holds.forEach((release) => release());
@@ -88,29 +112,30 @@ export function useBook() {
   }
 
   /** Does something new, remembering how to take it back. Returns false if it didn't save. */
-  async function act(...ops: Op[]): Promise<boolean> {
+  async function act(summary: string, ...ops: Op[]): Promise<boolean> {
     const step = ops.filter((op) => !isEmpty(op));
     if (step.length === 0) return true;
-    past.current = [...past.current, step].slice(-MOST_UNDOS);
+    const done = { summary, step };
+    past.current = [...past.current, done].slice(-MOST_UNDOS);
     future.current = [];
     recount();
-    if ((await save(step)) === "saved") return true;
-    past.current = past.current.filter((other) => other !== step);
+    if ((await save(done)) === "saved") return true;
+    past.current = past.current.filter((other) => other !== done);
     recount();
     return false;
   }
 
-  async function travel(from: typeof past, to: typeof past, turn: (step: Step) => Step) {
-    const step = from.current.at(-1);
-    if (!step) return;
+  async function travel(from: typeof past, to: typeof past, turn: (done: Done) => Done) {
+    const done = from.current.at(-1);
+    if (!done) return;
     from.current = from.current.slice(0, -1);
-    to.current = [...to.current, step];
+    to.current = [...to.current, done];
     recount();
-    const result = await save(turn(step));
+    const result = await save(turn(done));
     if (result === "saved") return;
-    to.current = to.current.filter((other) => other !== step);
+    to.current = to.current.filter((other) => other !== done);
     // Worth another try, perhaps once the connection is back
-    if (result === "failed") from.current = [...from.current, step];
+    if (result === "failed") from.current = [...from.current, done];
     recount();
   }
 
@@ -119,6 +144,12 @@ export function useBook() {
   const groups = groupRows.rows ?? [];
 
   const itemsOn = (pageId: string) => items.filter((item) => item.page_id === pageId);
+  /** Takes the next layers above everything on a page, and returns the first */
+  function onTop(pageId: string, count = 1): number {
+    const top = Math.max(0, tops.current.get(pageId) ?? 0, ...itemsOn(pageId).map((item) => item.z_index));
+    tops.current.set(pageId, top + count);
+    return top + 1;
+  }
   const groupsOn = (pageId: string | null) => groups.filter((group) => group.page_id === pageId);
   const inLockedGroup = (one: Member) => groups.some((group) => group.id === one.group_id && group.is_locked);
   const isPageLocked = (page: BookPage) => page.is_locked || inLockedGroup(page);
@@ -150,21 +181,23 @@ export function useBook() {
 
   /** The same steps work for pages and layers. `all` is in order. */
   function tools<T extends BookPage | PageItem>(table: "pages" | "pageItems", pageId: string | null, all: T[]) {
+    const name = (some: T[]) => (table === "pages" ? "page" : nameAll(some as PageItem[]));
     return {
       /** Puts things in a new order, as arranged by dragging */
       arrange: (next: T[], moved: T[], group_id: string | null) =>
-        act(order(next, moved, () => ({ group_id }) as Partial<T>), emptied(moved.filter((one) => one.group_id !== group_id), all)),
+        act(`Reordered ${name(moved)}`, order(next, moved, () => ({ group_id }) as Partial<T>), emptied(moved.filter((one) => one.group_id !== group_id), all)),
 
       group(members: T[]) {
         const group: Group = { id: crypto.randomUUID(), page_id: pageId, name: nextName(groupsOn(pageId)), is_locked: false };
         const sorted = all.filter((one) => members.includes(one));
         // Pages gather at the first one, layers at the one in front
         const next = gather(all, sorted, (table === "pages" ? sorted[0] : sorted.at(-1))!);
-        return act({ table: "groups", kind: "add", rows: [group] }, order(next, sorted, () => ({ group_id: group.id }) as Partial<T>), emptied(members, all));
+        return act(`Grouped ${name(sorted)}`, { table: "groups", kind: "add", rows: [group] }, order(next, sorted, () => ({ group_id: group.id }) as Partial<T>), emptied(members, all));
       },
 
       ungroup: (group: Group) =>
         act(
+          `Ungrouped ${group.name}`,
           changing<T>(table, all.filter((one) => one.group_id === group.id), () => ({ group_id: null }) as Partial<T>),
           { table: "groups", kind: "remove", rows: [group] },
         ),
@@ -173,8 +206,10 @@ export function useBook() {
       lock(members: T[], is_locked: boolean) {
         const whole = wholeGroup(members, all, groups);
         const holding = groups.filter((group) => members.some((one) => one.group_id === group.id));
-        if (is_locked && whole) return act(changing("groups", [whole], () => ({ is_locked })));
+        const summary = `${is_locked ? "Locked" : "Unlocked"} ${whole?.name ?? name(members)}`;
+        if (is_locked && whole) return act(summary, changing("groups", [whole], () => ({ is_locked })));
         return act(
+          summary,
           changing<T>(table, members, () => ({ is_locked }) as Partial<T>),
           ...(is_locked ? [] : [changing("groups", holding, () => ({ is_locked }))]),
         );
@@ -196,12 +231,15 @@ export function useBook() {
     isLayerLocked,
     canUndo: counts.undo > 0,
     canRedo: counts.redo > 0,
-    undo: () => travel(past, future, invert),
-    redo: () => travel(future, past, (step) => step),
+    undo: () => travel(past, future, ({ summary, step }) => ({ summary: `Undid "${summary}"`, step: invert(step) })),
+    redo: () => travel(future, past, ({ summary, step }) => ({ summary: `Redid "${summary}"`, step })),
+    logged,
+    /** Makes a page the way it was. That goes in the log like anything else, so it can be undone too. */
+    goBack: (now: PageState, then: PageState, when: string) => act(`Went back to ${when}`, ...stepBetween(now, then)),
 
     pageTools: tools("pages", null, pages),
     layerTools: (pageId: string) => tools("pageItems", pageId, inLayers(itemsOn(pageId))),
-    changeGroup: (group: Group, values: Partial<Group>) => act(changing("groups", [group], () => values)),
+    changeGroup: (group: Group, values: Partial<Group>) => act(`Renamed ${group.name}`, changing("groups", [group], () => values)),
 
     /** A new page after this one, in the same group and with the same paper, or at the end of the book. */
     async addPage(after?: BookPage): Promise<string | null> {
@@ -216,18 +254,20 @@ export function useBook() {
       const numbers = renumber(next, [page], (one) => one.position);
       const placed: BookPage = { ...page, position: numbers.get(page.id)! };
       const added = await act(
+        "Added page",
         changing("pages", pages, (one) => ({ position: numbers.get(one.id) ?? one.position })),
         { table: "pages", kind: "add", rows: [placed] },
       );
       return added ? page.id : null;
     },
 
-    changePage: (page: BookPage, values: Partial<BookPage>) => act(changing("pages", [page], () => values)),
+    changePage: (page: BookPage, values: Partial<BookPage>) => act("title" in values ? "Renamed the page" : "Changed the paper", changing("pages", [page], () => values)),
 
     /** Takes everything on them too */
     removePages(gone: BookPage[]) {
       const inside = gone.flatMap((page) => itemsOn(page.id));
       return act(
+        "Removed page",
         { table: "pageItems", kind: "remove", rows: inside, cascades: true },
         { table: "groups", kind: "remove", rows: gone.flatMap((page) => groupsOn(page.id)), cascades: true },
         { table: "pages", kind: "remove", rows: gone },
@@ -235,58 +275,70 @@ export function useBook() {
       );
     },
 
-    /** Copies pages with everything on them, just after the last one. Returns the first copy. */
-    async copyPages(chosen: BookPage[]): Promise<string | null> {
+    /** Copies pages with everything on them, just after another page. Returns the first copy. */
+    async copyPages(chosen: BookPage[], after: BookPage): Promise<string | null> {
       const sorted = pages.filter((page) => chosen.includes(page));
       const copy = copyMembers(sorted, pages, groups, null);
       const made = copy.members.map((page) => ({ ...page, is_locked: false, title: page.title && `${page.title} copy` }));
-      const next = insertAt(pages, pages.indexOf(sorted.at(-1)!) + 1, made);
+      const next = insertAt(pages, pages.indexOf(after) + 1, made);
       const numbers = renumber(next, made, (page) => page.position);
       const contents = sorted.map((page, i) => copyMembers(itemsOn(page.id), itemsOn(page.id), groupsOn(page.id), made[i]!.id));
       const copied = await act(
+        "Pasted page",
         { table: "groups", kind: "add", rows: copy.groups.map((group) => ({ ...group, name: `${group.name} copy`, is_locked: false })) },
         changing("pages", pages, (page) => ({ position: numbers.get(page.id) ?? page.position })),
         { table: "pages", kind: "add", rows: made.map((page) => ({ ...page, position: numbers.get(page.id)! })) },
         { table: "groups", kind: "add", rows: contents.flatMap((content) => content.groups), cascades: true },
-        { table: "pageItems", kind: "add", rows: contents.flatMap(({ members }, i) => members.map((item) => ({ ...item, page_id: made[i]!.id }))), cascades: true },
+        { table: "pageItems", kind: "add", rows: contents.flatMap(({ members }, i) => members.map((item) => ({ ...item, created_at: new Date().toISOString(), page_id: made[i]!.id }))), cascades: true },
       );
       return copied ? made[0]!.id : null;
     },
 
     async addItem(values: ItemValues): Promise<string | null> {
       const id = crypto.randomUUID();
-      const top = Math.max(0, ...itemsOn(values.page_id).map((item) => item.z_index));
-      const added = await act({ table: "pageItems", kind: "add", rows: [{ ...blankItem, z_index: top + 1, ...values, id }] });
+      const item = { ...blankItem, created_at: new Date().toISOString(), z_index: onTop(values.page_id), ...values, id } as PageItem;
+      const added = await act(`Added ${nameAll([item])}`, { table: "pageItems", kind: "add", rows: [item] });
       return added ? id : null;
     },
 
-    changeItems: (changed: PageItem[], valuesFor: (item: PageItem) => Partial<PageItem>) => act(changing("pageItems", changed, valuesFor)),
+    /** `what` starts its line in the change log, like "Moved" */
+    changeItems: (what: string, changed: PageItem[], valuesFor: (item: PageItem) => Partial<PageItem>) =>
+      act(`${what} ${nameAll(changed)}`, changing("pageItems", changed, valuesFor)),
 
     removeItems: (gone: PageItem[]) =>
-      act({ table: "pageItems", kind: "remove", rows: gone }, emptied(gone, gone[0] ? itemsOn(gone[0].page_id) : [])),
+      act(`Removed ${nameAll(gone)}`, { table: "pageItems", kind: "remove", rows: gone }, emptied(gone, gone[0] ? itemsOn(gone[0].page_id) : [])),
 
-    /** One layer up or down for these, as one. Does nothing at the ends. */
-    nudgeItems(moved: PageItem[], way: 1 | -1) {
-      const next = nudge(inLayers(itemsOn(moved[0]!.page_id)), moved, way);
-      return next ? act(order(next, moved)) : Promise.resolve(true);
+    /** Up or down through the layers, one step or all the way. Does nothing at the ends. */
+    moveThroughLayers(moved: PageItem[], way: 1 | -1, allTheWay: boolean) {
+      const layers = inLayers(itemsOn(moved[0]!.page_id));
+      let next = nudge(layers, moved, way);
+      if (!next) return Promise.resolve(true);
+      for (let further = allTheWay ? nudge(next, moved, way) : null; further; further = nudge(next, moved, way)) next = further;
+      return act(`Reordered ${nameAll(moved)}`, order(next, moved));
     },
 
-    /** Copies onto a page, on top of what's there. Returns the copies' IDs. */
-    async copyItems(chosen: PageItem[], pageId: string): Promise<string[]> {
-      const sorted = inLayers(chosen);
-      const from = sorted[0]!.page_id;
-      const copy = copyMembers(sorted, itemsOn(from), groups, pageId);
-      const top = Math.max(0, ...itemsOn(pageId).map((item) => item.z_index));
-      const shift = from === pageId ? 45 : 0;
-      const made = copy.members.map((item, i) => ({
-        ...item, page_id: pageId, is_locked: false, z_index: top + 1 + i,
-        x: Math.min(PAGE.width, item.x + shift), y: Math.min(PAGE.height, item.y + shift),
-      }));
-      const copied = await act(
-        { table: "groups", kind: "add", rows: copy.groups.map((group) => ({ ...group, name: from === pageId ? `${group.name} copy` : group.name, is_locked: false })) },
+    /** Remembers layers so they can be pasted, even if they're changed or removed before then */
+    copyItems(chosen: PageItem[]): Clip {
+      const all = itemsOn(chosen[0]!.page_id);
+      return { items: inLayers(chosen), groups: groups.filter((group) => chosen.some((item) => item.group_id === group.id) && wholeGroup(chosen.filter((item) => item.group_id === group.id), all, groups)) };
+    },
+
+    /** Puts copied layers on top of a page. Returns the new ones' IDs. */
+    async pasteItems(clip: Clip, pageId: string): Promise<string[]> {
+      const samePage = clip.items[0]!.page_id === pageId;
+      const copy = copyMembers(clip.items, clip.items, clip.groups, pageId);
+      const first = onTop(pageId, clip.items.length);
+      // Pasting again and again on one page steps down it, so the copies don't hide each other
+      const taken = new Set(itemsOn(pageId).map((item) => `${Math.round(item.x)},${Math.round(item.y)}`));
+      let shift = samePage ? 45 : 0;
+      while (shift < 45 * 12 && clip.items.some((item) => taken.has(`${Math.round(item.x + shift)},${Math.round(item.y + shift)}`))) shift += 45;
+      const made = moveAll(copy.members, shift, shift).map((item, i) => ({ ...item, created_at: new Date().toISOString(), page_id: pageId, is_locked: false, z_index: first + i }));
+      const pasted = await act(
+        `Pasted ${nameAll(clip.items)}`,
+        { table: "groups", kind: "add", rows: copy.groups.map((group) => ({ ...group, name: samePage ? `${group.name} copy` : group.name, is_locked: false })) },
         { table: "pageItems", kind: "add", rows: made },
       );
-      return copied ? made.map((item) => item.id) : [];
+      return pasted ? made.map((item) => item.id) : [];
     },
   };
 }

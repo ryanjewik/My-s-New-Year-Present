@@ -2,14 +2,17 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { RemoveButton } from "../pages/Modal";
 import { art } from "./art";
-import { Chips, CopyTo, Icon, Swatches, Trouble, papers } from "./controls";
+import { Changes } from "./Changes";
+import { Chips, Icon, Swatches, Trouble, papers } from "./controls";
 import { type BookPage, type PageItem, inLayers } from "./geometry";
 import { GroupedList, type Pick } from "./GroupedList";
-import { ShapeArt, drawingPath, shapes } from "./shapes";
+import { kindOf, layerName } from "./names";
+import { ShapeArt, drawingPath } from "./shapes";
 import { Sheet } from "./Sheet";
 import type { BookData } from "./useBook";
+import type { usePageLog } from "./usePageLog";
 
-export type DrawerTab = "layers" | "pages";
+export type DrawerTab = "layers" | "pages" | "changes";
 
 interface Props {
   book: BookData;
@@ -19,29 +22,46 @@ interface Props {
   onSelect: (ids: string[]) => void;
   /** Goes to a page */
   onGo: (pageId: string) => void;
-  onCopyTo: (items: PageItem[], pageId: string) => void;
+  /** Copying only remembers. Pasting is separate, and on whichever page is open. */
+  onCopy: (items: PageItem[]) => void;
+  onPaste?: () => void;
+  copiedPages: string[];
+  onCopyPages: (pageIds: string[]) => void;
 }
 
+const tabs: Record<DrawerTab, { label: string; color: string }> = {
+  layers: { label: "Layers", color: "pink" },
+  pages: { label: "Pages", color: "blue" },
+  changes: { label: "Changes", color: "green" },
+};
+
 /** The tabs on the left edge, and the drawer they open. */
-export function Drawer({ tab, onTab, ...props }: Props & { tab: DrawerTab | null; onTab: (tab: DrawerTab | null) => void }) {
+export function Drawer({ tab, onTab, log, showing, onShow, ...props }: Props & {
+  tab: DrawerTab | null;
+  onTab: (tab: DrawerTab | null) => void;
+  log: ReturnType<typeof usePageLog>;
+  /** The point in the change log being shown */
+  showing: string | null;
+  onShow: (id: string | null) => void;
+}) {
   const { book, current } = props;
   return (
     <aside className={`drawer ${tab ? "open" : ""}`}>
       <div className="drawer-tabs">
-        {(["layers", "pages"] as const).map((name) => (
-          <button key={name} className={name === "layers" ? "pink" : "blue"} aria-expanded={tab === name} onClick={() => onTab(tab === name ? null : name)}>
-            {name === "layers" ? "Layers" : "Pages"}
-          </button>
+        {(Object.keys(tabs) as DrawerTab[]).map((name) => (
+          <button key={name} className={tabs[name].color} aria-expanded={tab === name} onClick={() => onTab(tab === name ? null : name)}>{tabs[name].label}</button>
         ))}
       </div>
       {tab && (
         <div className="drawer-body paper">
           <div className="drawer-title">
-            <h2>{tab === "layers" ? "Layers" : "Pages"}{tab === "layers" && <small>{pageName(book, current)}</small>}</h2>
+            <h2>{tabs[tab].label}{tab !== "pages" && <small>{pageName(book, current)}</small>}</h2>
             <UndoRedo book={book} />
             <button className="round" onClick={() => onTab(null)} aria-label="Close"><Icon d="M9 9L23 23M23 9L9 23" /></button>
           </div>
-          {tab === "layers" ? <Layers key={current.id} {...props} /> : <Pages {...props} />}
+          {tab === "layers" ? <Layers key={current.id} {...props} />
+            : tab === "pages" ? <Pages {...props} />
+            : <Changes {...log} showing={showing} onShow={onShow} />}
           {book.failed && <Trouble />}
         </div>
       )}
@@ -60,14 +80,6 @@ export function UndoRedo({ book, disabled = false }: { book: BookData; disabled?
 
 export const pageName = (book: BookData, page: BookPage) => page.title || `Page ${book.pages.indexOf(page) + 1}`;
 
-/** What a layer is called until it's given a name */
-function kindOf({ type, content }: PageItem): string {
-  if (type === "text") return content.text || "Text";
-  if (type === "sticker") return art[content.art ?? ""]?.label ?? "Sticker";
-  if (type === "shape") return shapes[content.shape ?? ""]?.label ?? "Shape";
-  return type === "photo" ? "Photo" : "Drawing";
-}
-
 function LayerPicture({ item, url }: { item: PageItem; url?: string }) {
   const { type, content } = item;
   if (type === "text") return <span style={{ color: content.color }}>T</span>;
@@ -82,22 +94,23 @@ function LayerPicture({ item, url }: { item: PageItem; url?: string }) {
 
 /** Adds to what's picked, or takes away if it's all picked already. */
 function repick(old: string[], ids: string[], how: Pick): string[] {
-  if (how === "only") return ids;
+  if (how !== "add") return ids;
   return ids.every((id) => old.includes(id)) ? old.filter((id) => !ids.includes(id)) : [...new Set([...old, ...ids])];
 }
 
 /** The buttons for picking several at once. */
-function PickBar({ picking, onPicking, all, picked, onPicked }: { picking: boolean; onPicking: (on: boolean) => void; all: string[]; picked: string[]; onPicked: (ids: string[]) => void }) {
+function PickBar({ picking, onPicking, all, picked, onPicked, onPaste }: { picking: boolean; onPicking: (on: boolean) => void; all: string[]; picked: string[]; onPicked: (ids: string[]) => void; onPaste?: () => void }) {
   const everything = picked.length === all.length;
   return (
     <div className="chips pick-bar">
       <button aria-pressed={picking} onClick={() => { onPicking(!picking); if (picking) onPicked([]); }}>{picking ? "Done" : "Select"}</button>
       {picking && <button onClick={() => onPicked(everything ? [] : all)}>{everything ? "None" : "All"}</button>}
+      {!picking && onPaste && <button onClick={onPaste}>Paste</button>}
     </div>
   );
 }
 
-function Layers({ book, current, selected, onSelect, onCopyTo }: Props) {
+function Layers({ book, current, selected, onSelect, onCopy, onPaste }: Props) {
   const [picking, setPicking] = useState(false);
   // What's in front goes at the top of the list
   const layers = inLayers(book.itemsOn(current.id)).reverse();
@@ -109,18 +122,37 @@ function Layers({ book, current, selected, onSelect, onCopyTo }: Props) {
   const only = chosen.length === 1 && !whole ? chosen[0]! : null;
   const pageLocked = book.isPageLocked(current);
 
-  if (layers.length === 0) return <div className="drawer-scroll"><p>Nothing on this page yet.</p></div>;
+  // Something just added is at the top, which might be out of sight
+  const list = useRef<HTMLDivElement>(null);
+  const newest = selected.join();
+  useEffect(() => {
+    if (!picking) list.current?.querySelector('.line-main[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [newest, picking]);
+
+  if (layers.length === 0) {
+    return (
+      <div className="drawer-scroll">
+        <p>Nothing on this page yet.</p>
+        {onPaste && !pageLocked && <div className="chips paste-here"><button onClick={onPaste}>Paste</button></div>}
+      </div>
+    );
+  }
   return (
     <>
-      <PickBar picking={picking} onPicking={setPicking} all={layers.map((item) => item.id)} picked={selected} onPicked={onSelect} />
-      <div className="drawer-scroll">
+      <PickBar picking={picking} onPicking={setPicking} all={layers.map((item) => item.id)} picked={selected} onPicked={onSelect} onPaste={pageLocked ? undefined : onPaste} />
+      <div className="drawer-scroll" ref={list}>
         <GroupedList
           items={layers}
           groups={book.groupsOn(current.id)}
           picked={new Set(selected)}
           picking={picking}
-          onPick={(ids, how) => onSelect(repick(chosen.map((item) => item.id), ids, how))}
-          nameOf={(item) => item.name || kindOf(item)}
+          onPick={(ids, how) => {
+            onSelect(repick(chosen.map((item) => item.id), ids, how));
+            if (how !== "only") setPicking(true);
+          }}
+          nameOf={layerName}
+          givenName={(item) => item.name}
+          onRename={(what, name) => void ("z_index" in what ? book.changeItems("Renamed", [what], () => ({ name: name || null })) : name && book.changeGroup(what, { name }))}
           isLocked={(item) => pageLocked || book.isLayerLocked(item)}
           onLock={(items, locked) => void (pageLocked ? book.pageTools.lock([current], false) : tools.lock(items, locked))}
           onArrange={(order, moved, groupId) => void tools.arrange([...order].reverse(), moved, groupId)}
@@ -133,12 +165,12 @@ function Layers({ book, current, selected, onSelect, onCopyTo }: Props) {
           key={whole?.id ?? only?.id ?? "several"}
           count={chosen.length}
           name={whole ? { value: whole.name, onSave: (name) => name && void book.changeGroup(whole, { name }) }
-            : only ? { value: only.name ?? "", placeholder: kindOf(only), onSave: (name) => void book.changeItems([only], () => ({ name: name || null })) } : undefined}
+            : only ? { value: only.name ?? "", placeholder: kindOf(only), onSave: (name) => void book.changeItems("Renamed", [only], () => ({ name: name || null })) } : undefined}
         >
           <div className="details-row">
             <div className="chips">
               {whole ? <button onClick={() => void tools.ungroup(whole)}>Ungroup</button> : !only && <button onClick={() => void tools.group(chosen)}>Group</button>}
-              <CopyTo book={book} current={current} nameOf={(page) => pageName(book, page)} onCopy={(pageId) => onCopyTo(chosen, pageId)} />
+              <button onClick={() => { onCopy(chosen); setPicking(false); }}>Copy</button>
               <button onClick={() => void tools.lock(chosen, free.length > 0)}>{free.length > 0 ? "Lock" : "Unlock"}</button>
             </div>
             <Removal count={chosen.length} free={free.length} onRemove={() => void book.removeItems(free)} />
@@ -149,7 +181,7 @@ function Layers({ book, current, selected, onSelect, onCopyTo }: Props) {
   );
 }
 
-function Pages({ book, current, onGo }: Props) {
+function Pages({ book, current, onGo, copiedPages, onCopyPages }: Props) {
   const { pages, pageTools: tools } = book;
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -169,7 +201,7 @@ function Pages({ book, current, onGo }: Props) {
       setPicked([]);
     } else {
       setPicked(repick(some.map((page) => page.id), ids, how));
-      if (how === "add") setPicking(true);
+      if (how !== "only") setPicking(true);
     }
   }
   function remove(gone: BookPage[]) {
@@ -180,6 +212,7 @@ function Pages({ book, current, onGo }: Props) {
     setPicked([]);
     if (gone.includes(current) && neighbor) onGo(neighbor.id);
   }
+  const copied = pages.filter((page) => copiedPages.includes(page.id));
   async function goToNew(made: Promise<string | null>) {
     const id = await made;
     if (id) onGo(id);
@@ -187,7 +220,8 @@ function Pages({ book, current, onGo }: Props) {
 
   return (
     <>
-      <PickBar picking={picking} onPicking={setPicking} all={pages.map((page) => page.id)} picked={picked} onPicked={setPicked} />
+      <PickBar picking={picking} onPicking={setPicking} all={pages.map((page) => page.id)} picked={picked} onPicked={setPicked}
+        onPaste={copied.length > 0 ? () => void goToNew(book.copyPages(copied, current)) : undefined} />
       <div className="drawer-scroll">
         <GroupedList
           items={pages}
@@ -196,6 +230,8 @@ function Pages({ book, current, onGo }: Props) {
           picking={picking}
           onPick={pick}
           nameOf={(page) => pageName(book, page)}
+          givenName={(page) => page.title}
+          onRename={(what, name) => void ("position" in what ? book.changePage(what, { title: name || null }) : name && book.changeGroup(what, { name }))}
           isLocked={book.isPageLocked}
           onLock={(some, locked) => void tools.lock(some, locked)}
           onArrange={(order, moved, groupId) => void tools.arrange(order, moved, groupId)}
@@ -220,7 +256,7 @@ function Pages({ book, current, onGo }: Props) {
           <div className="details-row">
             <div className="chips">
               {whole ? <button onClick={() => void tools.ungroup(whole)}>Ungroup</button> : !only && <button onClick={() => void tools.group(chosen)}>Group</button>}
-              <button onClick={() => { setPicked([]); void goToNew(book.copyPages(chosen)); }}>Copy</button>
+              <button onClick={() => { onCopyPages(chosen.map((page) => page.id)); setPicked([]); setPicking(false); }}>Copy</button>
               <button onClick={() => void tools.lock(chosen, free.length > 0)}>{free.length > 0 ? "Lock" : "Unlock"}</button>
             </div>
             <Removal count={chosen.length} free={free.length} onRemove={() => remove(free)} />
