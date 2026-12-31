@@ -23,7 +23,7 @@ export function App() {
   if (!neon && !isDemo) {
     return <p className="notice">This site isn't connected to its database yet.</p>;
   }
-  if (neon && signedIn === undefined) return <Loading />;
+  if (neon && signedIn === undefined) return <Loading starting />;
   if (neon && !signedIn) return <Login onSignedIn={() => setSignedIn(true)} />;
   return (
     <>

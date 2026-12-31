@@ -8,19 +8,23 @@ import { useLoad } from "../lib/useLoad";
 import { BucketWidget } from "./BucketList";
 import { Countdown } from "./Countdown";
 import { Couple } from "./Couple";
-import { Photo } from "./Photo";
+import { Loading } from "./Loading";
+import { Photo, pictureReady } from "./Photo";
 import { Petals, SakuraCorner } from "./Sakura";
 import { SoundButton } from "./SoundButton";
 
 async function loadCover() {
   const id = await (await getData()).getCoverPhotoId();
-  return id ? (await photoUrls([id], "display"))[id] : undefined;
+  const url = id ? (await photoUrls([id], "display"))[id] : undefined;
+  // Also waits for the photo itself, so there's never an empty frame
+  if (url) await pictureReady(url);
+  return url;
 }
 
 /** Our photo, or the paper couple until there is one. */
 function Cover() {
   const photo = useLoad(loadCover);
-  if (photo.status === "loading") return <div className="cover" aria-busy="true" />;
+  if (photo.status === "loading") return <div className="cover"><Loading inline label="Loading our photo" /></div>;
   if (photo.status === "error" || !photo.value) return <Couple />;
   return <Photo className="cover" src={photo.value} alt="The two of us" />;
 }

@@ -6,6 +6,7 @@ import { play } from "../lib/sounds";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { useRows } from "../lib/useRows";
 import { Avatar } from "./Avatar";
+import { Spinner } from "./Loading";
 import { Modal, RemoveButton } from "./Modal";
 import { Photo } from "./Photo";
 
@@ -77,7 +78,7 @@ export function Album({ group, groups, library, onClose }: {
         {group.photos.map((photo, i) => (
           <li key={photo.id}>
             <button onClick={() => setViewing(i)} aria-label={photo.caption ?? `Photo ${i + 1}`}>
-              {urls[photo.id] && <Photo src={urls[photo.id]!} alt="" />}
+              {urls[photo.id] ? <Photo src={urls[photo.id]!} alt="" /> : <Spinner />}
             </button>
           </li>
         ))}
@@ -200,7 +201,7 @@ export function Viewer({ photos, start, groups, library, onClose }: {
     >
       <figure key={photo.id} className="polaroid">
         {urls[photo.id]
-          ? <Photo className="photo" src={urls[photo.id]!} alt={photo.caption ?? ""} />
+          ? <Photo className="photo" src={urls[photo.id]!} alt={photo.caption ?? ""} style={{ aspectRatio: `${photo.width} / ${photo.height}` }} />
           : <div className="photo waiting" style={{ aspectRatio: `${photo.width} / ${photo.height}` }} />}
         <figcaption>{photo.caption ?? takenAt(photo).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}</figcaption>
       </figure>

@@ -4,6 +4,7 @@ import type { DataSource } from "../lib/data";
 import { useRows } from "../lib/useRows";
 import { type Visit, nowAndNext, plannedVisits } from "../lib/visits";
 import { Couple } from "./Couple";
+import { Loading } from "./Loading";
 import { Modal, RemoveButton } from "./Modal";
 
 const visitsTable = (data: DataSource) => data.visits;
@@ -52,7 +53,7 @@ export function Countdown() {
   if (visits.failed) {
     return <div className="countdown paper"><small>Couldn't load the countdown. Refresh to try again.</small></div>;
   }
-  if (!visits.rows) return <div className="countdown paper" aria-busy="true" />;
+  if (!visits.rows) return <div className="countdown paper"><Loading inline label="Loading the countdown" /></div>;
 
   const { current, upcoming } = nowAndNext(visits.rows, now);
   const next = upcoming[0];

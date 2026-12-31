@@ -85,8 +85,20 @@ button { cursor: pointer; }
 .link { border: 0; background: none; text-decoration: underline; padding: 0.75rem; }
 .row { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .error { color: #a01818; font-size: 0.9rem; }
-.loading { position: fixed; inset: 0; display: grid; place-content: center; }
-.loading img { width: 3rem; opacity: 0; animation: waiting 1.8s 350ms ease-in-out infinite; }
+.loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; }
+/* A blossom inside a ring that goes round, so it can't be mistaken for decoration */
+.loading img, .spinner, :where(span, div).waiting::after { box-sizing: border-box; border: 3px solid rgb(51 33 15 / 12%); border-top-color: #c22f80; border-radius: 50%; }
+.loading img { width: 4rem; aspect-ratio: 1; padding: 0.7rem; animation: spin 1.4s linear infinite, appear 250ms 350ms backwards; }
+.loading.inline { position: static; min-height: 6rem; }
+.loading.inline img { width: 3.2rem; padding: 0.5rem; }
+/* As tall as they'll be, so nothing jumps */
+.countdown > .loading { min-height: 9.2rem; }
+.bucket-widget > .loading { min-height: 9.2rem; }
+.loading.starting img { animation: spin 1.4s linear infinite; }
+.loading p { height: 0; margin-top: 1rem; font-family: var(--hand); animation: appear 400ms 2500ms backwards; }
+/* Where a photo will be */
+:where(span, div).waiting { position: relative; }
+.spinner, :where(span, div).waiting::after { content: ""; position: absolute; inset: 0; width: min(2.6rem, 60%); aspect-ratio: 1; margin: auto; background: url(/blossom.svg) center / 62% no-repeat; pointer-events: none; animation: spin 1.4s linear infinite, appear 250ms 350ms backwards; }
 
 .photo-fade { opacity: 0; transition: opacity 450ms ease; }
 .photo-fade.ready { opacity: 1; }
@@ -130,6 +142,7 @@ legend { margin-bottom: 0.4rem; padding: 0; font-size: 0.9rem; }
 .wrapped-card h1 { font-size: 1.75rem; }
 .wrapped-card .year { font-size: 1.1rem; }
 /* Both faces sit a little right of center in our photo */
+div.cover { display: grid; align-content: center; }
 .cover { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 62% 50%; border: 5px solid var(--card); background: var(--card); }
 .couple { width: 72%; max-width: 11rem; }
 .heart { transform-box: fill-box; transform-origin: center; animation: beat 1.6s ease-in-out infinite; }
@@ -221,7 +234,7 @@ dialog.wide { width: min(38rem, calc(100vw - 2rem)); }
 .album-note { margin-top: -0.6rem; line-height: 1.4; }
 .album-note span { display: block; margin-top: 0.4rem; opacity: 0.8; }
 .album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.6rem; }
-.album-grid button { width: 100%; aspect-ratio: 1; padding: 0.35rem; border: 0; background: #fffdf8; box-shadow: var(--shadow); }
+.album-grid button { position: relative; width: 100%; aspect-ratio: 1; padding: 0.35rem; border: 0; background: #fffdf8; box-shadow: var(--shadow); }
 .album-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
 select { width: 100%; min-height: 3rem; padding: 0 0.75rem; border: 0; border-radius: 3px; background: var(--page); font: inherit; font-size: 1rem; color: inherit; }
 
@@ -229,7 +242,7 @@ dialog.viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none;
 .viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 4.5rem 1rem max(1rem, env(safe-area-inset-bottom)); }
 .viewer .polaroid { padding: 0.7rem 0.7rem 0; animation: arrive 300ms var(--ease) both; }
 .viewer .photo { max-width: min(calc(100vw - 3.4rem), 60rem); max-height: calc(100dvh - 14rem); }
-.viewer .waiting { width: 70vw; background: var(--page); }
+.viewer .waiting, .viewer .photo-fade:not(.ready) { width: 70vw; background: var(--page); }
 .viewer figcaption { height: auto; padding: 0.7rem 0 0.8rem; font-size: 1.05rem; }
 .added-by { margin-top: 0.9rem; display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
 .viewer-bar { width: min(100%, 26rem); display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 1rem; }
@@ -685,22 +698,19 @@ ul.bucket-items:first-child > :first-child { border-top: 0; }
 @media (min-width: 60rem) {
   .home { max-width: none; grid-template-columns: 1fr 1fr; gap: 6rem; padding: 3.5rem max(3rem, calc((100vw - 58rem) / 2)) 2rem; }
   .home::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 5rem; translate: -50% 0; background: linear-gradient(90deg, transparent, rgb(51 33 15 / 7%) 48%, rgb(51 33 15 / 12%) 50%, rgb(51 33 15 / 7%) 52%, transparent); pointer-events: none; }
-  .home .leaf:nth-of-type(3) { padding-top: 19rem; }
   .home .wrapped-card { width: 19rem; justify-self: center; }
-  .home .sakura { width: 26vw; max-width: 24rem; }
-  .login { min-height: 100dvh; }
-}
-
-/* Wide enough for the sakura to hang beside the page instead of over it, so the tiles can stack up to the top */
-@media (min-width: 96rem) {
-  .home .leaf:nth-of-type(3) { padding-top: 0; }
-  .tiles { grid-template-columns: 1fr; gap: 1.5rem; }
+  /* The tiles stack to the left of the sakura, which hangs into the margin and as much of this side as it needs */
+  .home { --sakura: min(22vw, 24rem); }
+  .home .sakura { width: var(--sakura); max-width: none; }
+  .tiles { grid-template-columns: 1fr; gap: 1.5rem; margin-right: max(0px, var(--sakura) - max(3rem, (100vw - 58rem) / 2)); }
   .tile { font-size: 1.3rem; }
   .mini-branch, .mini-page { height: 9.2rem; }
   .mini-branch i, .mini-page i { width: 3.4rem; height: 4rem; border-width: 5px; border-bottom-width: 15px; }
   .mini-page i { width: 4.4rem; height: 5.2rem; }
   .mini-page img { width: 4.6rem; }
+  .login { min-height: 100dvh; }
 }
+
 
 /* Wrapped -------------------------------------------------------------------------- */
 .player { position: relative; height: var(--screen); overflow: hidden; background-color: var(--color); transition: background-color 600ms ease; touch-action: pan-y; }
@@ -895,7 +905,7 @@ a.paper:active, button.paper:active, .button:not(:disabled):active, .home-button
 @keyframes land { from { opacity: 0; transform: translateY(-1.5rem) scale(1.12); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(1rem) scale(0.98); } }
 @keyframes appear { from { opacity: 0; } }
-@keyframes waiting { 0%, 100% { opacity: 0.35; transform: rotate(0); } 50% { opacity: 1; transform: rotate(36deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { from { opacity: 0; transform: scale(0); } }
 @keyframes tick { 0% { transform: scale(0.6); } 55% { transform: scale(1.35) rotate(-10deg); } 100% { transform: rotate(-4deg); } }
 @keyframes cross-out { from { background-size: 0 2px; } }
@@ -910,5 +920,4 @@ a.paper:active, button.paper:active, .button:not(:disabled):active, .home-button
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .petals { display: none; }
-  .loading img { opacity: 1; }
 }

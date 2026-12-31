@@ -39,7 +39,7 @@ window.addEventListener("load", () => {
 const router = createBrowserRouter([
   {
     element: <App />,
-    HydrateFallback: () => <Loading />,
+    HydrateFallback: () => <Loading starting />,
     children: [
       { path: "/", element: <Home /> },
       { path: "/wrapped", lazy: pages.wrapped },

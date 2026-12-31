@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { type Media, type PhotoFilter, type TripEvent, byMonth, everyPhoto, justAdded, monthLabel } from "../lib/media";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
+import { Photo } from "../pages/Photo";
 
 /** Photos in a grid under their months, with any that were only just added first. `children` draws each one's button around its picture. */
 export function PhotoMonths({ photos, children }: { photos: Media[]; children: (photo: Media, label: string, picture: ReactNode) => ReactNode }) {
@@ -13,7 +14,7 @@ export function PhotoMonths({ photos, children }: { photos: Media[]; children: (
       <h3 className="tray-month">{title} <small>{photos.length}</small></h3>
       <div className="tray-grid photos">
         {photos.map((photo) =>
-          children(photo, photo.caption ?? photo.original_filename, urls[photo.id] ? <img src={urls[photo.id]} alt="" loading="lazy" draggable={false} /> : <span className="waiting" />),
+          children(photo, photo.caption ?? photo.original_filename, urls[photo.id] ? <Photo lazy src={urls[photo.id]!} alt="" /> : <span className="waiting" />),
         )}
       </div>
     </section>

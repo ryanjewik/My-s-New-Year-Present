@@ -9,7 +9,10 @@
     <title>Our Year</title>
   </head>
   <body ontouchstart="">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app itself has loaded. Matches Loading.tsx. -->
+      <div class="loading starting" role="status" aria-label="Loading"><img src="/blossom.svg" alt="" /></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

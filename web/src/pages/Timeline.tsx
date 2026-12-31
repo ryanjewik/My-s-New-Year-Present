@@ -4,7 +4,7 @@ import { type Group, dayLabel, groupPhotos, titleOf } from "../lib/media";
 import { showUploads } from "../lib/uploads";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import { Album, type Library, Viewer } from "./Album";
-import { Loading } from "./Loading";
+import { Loading, Spinner } from "./Loading";
 import { MapView } from "./MapView";
 import { Page } from "./Page";
 import { Photo } from "./Photo";
@@ -105,7 +105,7 @@ function BranchView({ groups, onOpen }: { groups: Group[]; onOpen: (key: string)
                   {group.photos.length === 0 && <span className="print-frame empty">no photos yet</span>}
                   {group.photos.slice(0, 3).reverse().map((photo) => (
                     <span key={photo.id} className="print-frame">
-                      {urls[photo.id] && <Photo lazy src={urls[photo.id]!} alt="" />}
+                      {urls[photo.id] ? <Photo lazy src={urls[photo.id]!} alt="" /> : <Spinner />}
                     </span>
                   ))}
                 </span>

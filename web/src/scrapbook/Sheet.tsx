@@ -1,4 +1,5 @@
 import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { Photo } from "../pages/Photo";
 import { art } from "./art";
 import { type Box, type BookPage, type Content, type PageItem, type Point, type Stroke, PAGE, frameAround, inLayers, isFree, moveAll, pinchAll, scaleBy, stretch, toPath, transformAll, turnBy } from "./geometry";
 import { ShapeArt } from "./shapes";
@@ -312,7 +313,7 @@ function Picture({ item: { type, content }, box, url }: { item: PageItem; box: B
     return <div className="stretched" style={{ height: across(natural), transform: `scaleY(${box.height / natural})` }}>{drawn.picture}</div>;
   }
   const outlined = type === "sticker" && content.frame !== "plain";
-  const picture = url ? <img src={url} alt="" draggable={false} className={outlined ? "outlined" : ""} /> : <span className="waiting" />;
+  const picture = url ? <Photo src={url} alt="" className={outlined ? "outlined" : ""} /> : <span className="waiting" />;
   return type === "photo" ? <div className={`mount ${content.frame ?? "polaroid"}`}>{picture}</div> : picture;
 }
 

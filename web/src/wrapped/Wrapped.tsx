@@ -5,6 +5,7 @@ import { photoUrls } from "../lib/photos";
 import { startSong, useHasSong } from "../lib/song";
 import { useLoad } from "../lib/useLoad";
 import { Loading } from "../pages/Loading";
+import { pictureReady } from "../pages/Photo";
 import { SoundButton } from "../pages/SoundButton";
 import { Slide } from "./Slide";
 import type { WrappedSlide } from "./types";
@@ -42,13 +43,6 @@ export interface Photos {
   large: Record<string, string>;
 }
 
-/** Resolves once the picture can be shown, or can't be. */
-function ready(url: string) {
-  const image = new Image();
-  image.src = url;
-  return image.decode().catch(() => {});
-}
-
 /** Null until the opening slide's photos are ready, so the collage arrives whole. */
 function usePhotos(slides: WrappedSlide[]) {
   const [photos, setPhotos] = useState<Photos | null>(null);
@@ -63,10 +57,10 @@ function usePhotos(slides: WrappedSlide[]) {
         photoUrls(present([first!.media_id, ...rest.flatMap((slide) => [slide.media_id, ...ids(slide)])]), "display"),
       ]);
       const opening = [...Object.values(small), large[first!.media_id ?? ""]].filter((url) => url !== undefined);
-      await Promise.race([Promise.all(opening.map(ready)), new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT))]);
+      await Promise.race([Promise.all(opening.map(pictureReady)), new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT))]);
       if (active) setPhotos({ small, large });
       // The rest load while the first slides are being watched
-      for (const url of Object.values(large)) await ready(url);
+      for (const url of Object.values(large)) await pictureReady(url);
     }
     load().catch((error) => {
       console.error(error);

@@ -5,6 +5,8 @@ import { canMakeStickers, forgetFailure, useMaking } from "../lib/stickers";
 import { showUploads } from "../lib/uploads";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { useMedia } from "../lib/library";
+import { Loading } from "../pages/Loading";
+import { Photo } from "../pages/Photo";
 import { AddSticker } from "./AddSticker";
 import { art } from "./art";
 import { Icon } from "./controls";
@@ -177,7 +179,7 @@ export function ImagesTray({ media, events, used, filter, onFilter, onPhoto, onC
         {media.failed ? (
           <p className="empty">Couldn't load your photos. Refresh to try again.</p>
         ) : media.rows === null ? (
-          <p className="empty">Loading photos...</p>
+          <Loading inline label="Loading photos" />
         ) : photos.length === 0 ? (
           <p className="empty">No photos yet. <button className="link" onClick={() => showUploads(true)}>Upload some</button></p>
         ) : found.length === 0 ? (
@@ -221,7 +223,7 @@ export function StickersTray({ media, events, items, onPlace, onArt, onClose }: 
           {stickers.map(({ key, art: name, media }) =>
             media ? (
               <Draggable key={key} hold label={media.original_filename.replace(/\.png$/, "")} onPlace={(spot) => onPlace(media, spot)}>
-                {urls[media.id] ? <img src={urls[media.id]} alt="" draggable={false} /> : <span className="waiting" />}
+                {urls[media.id] ? <Photo src={urls[media.id]!} alt="" /> : <span className="waiting" />}
               </Draggable>
             ) : (
               <Draggable key={key} hold label={art[name]!.label} onPlace={(spot) => onArt(name, spot)}>{art[name]!.picture}</Draggable>

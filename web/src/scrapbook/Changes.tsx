@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { usePeople } from "../lib/people";
 import { Avatar } from "../pages/Avatar";
+import { Loading } from "../pages/Loading";
 import type { BookPage } from "./geometry";
 import { Icon } from "./controls";
 import { type PageChange, condense, goneSince } from "./pageLog";
@@ -58,7 +59,7 @@ export function Changes({ scope, onScope, pages, onBringBack, changes, isAll, fa
     return () => watcher.disconnect();
   }, [count, isAll]);
 
-  if (!changes) return <>{tabs}<div className="drawer-scroll"><p>{failed ? "Couldn't load the changes. Check your connection." : "Loading changes..."}</p></div></>;
+  if (!changes) return <>{tabs}<div className="drawer-scroll">{failed ? <p>Couldn't load the changes. Check your connection.</p> : <Loading inline label="Loading changes" />}</div></>;
   if (changes.length === 0) {
     return (
       <>

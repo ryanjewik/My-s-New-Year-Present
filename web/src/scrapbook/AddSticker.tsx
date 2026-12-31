@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { type Media, type TripEvent, everyPhoto, findPhotos } from "../lib/media";
 import { forgetFailure, makeSticker } from "../lib/stickers";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
+import { Loading } from "../pages/Loading";
 import { Modal } from "../pages/Modal";
 import type { useMedia } from "../lib/library";
 import { Icon } from "./controls";
@@ -73,7 +74,7 @@ export function AddSticker({ media, events, onPlace, onClose }: {
         <>
           <Filters photos={photos} events={events} filter={filter} onFilter={setFilter} unusedLabel="Not a sticker yet" />
           <FingerScroll className="sticker-photos">
-            {media.rows === null ? <p>{media.failed ? "Couldn't load your photos. Refresh to try again." : "Loading photos..."}</p>
+            {media.rows === null ? (media.failed ? <p>Couldn't load your photos. Refresh to try again.</p> : <Loading inline label="Loading photos" />)
               : found.length === 0 ? <p>{photos.length ? "No photos match." : "No photos yet."}</p>
               : (
                 <PhotoMonths photos={found}>

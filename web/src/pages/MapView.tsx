@@ -5,6 +5,7 @@ import { type Group, dayLabel, titleOf } from "../lib/media";
 import { usePhotoUrls } from "../lib/usePhotoUrls";
 import type { Library } from "./Album";
 import { Modal } from "./Modal";
+import { Spinner } from "./Loading";
 import { Photo } from "./Photo";
 
 type Placed = Group & { lat: number; lng: number };
@@ -150,7 +151,7 @@ export function MapView({ groups, library, onOpen }: { groups: Group[]; library:
         <Pin key={one.key} map={map} at={one}>
           <button className="pin" onClick={() => openCluster(one)} aria-label={one.groups.map(titleOf).join(", ")}>
             <span className="print-frame">
-              {urls[one.groups[0]!.photos[0]?.id ?? ""] && <Photo src={urls[one.groups[0]!.photos[0]!.id]!} alt="" />}
+              {urls[one.groups[0]!.photos[0]?.id ?? ""] ? <Photo src={urls[one.groups[0]!.photos[0]!.id]!} alt="" /> : <Spinner />}
             </span>
             {one.groups.length > 1 && <span className="count-badge">{one.groups.length}</span>}
           </button>

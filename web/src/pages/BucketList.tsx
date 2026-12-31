@@ -9,6 +9,7 @@ import { nowAndNext } from "../lib/visits";
 import { useVisits } from "./Countdown";
 import { usePeople } from "../lib/people";
 import { Avatar } from "./Avatar";
+import { Loading } from "./Loading";
 import { Modal, RemoveButton } from "./Modal";
 import { Page } from "./Page";
 
@@ -98,7 +99,8 @@ export function BucketWidget() {
       {more > 0 && <small className="stamp">+{more} more</small>}
       {failed && <p>Couldn't load the list. Refresh to try again.</p>}
       {!loading && !failed && open.length === 0 && <p>What should we do together?</p>}
-      <ul className="bucket-items" aria-busy={loading}>
+      {loading && <Loading inline label="Loading the list" />}
+      <ul className="bucket-items">
         {shown.map((item) => (
           <Item key={item.id} item={item} justDone={isJustDone(item)} onToggle={() => toggle(item)}><span className="what"><span className="words">{item.title}</span></span></Item>
         ))}
@@ -126,7 +128,7 @@ export function BucketList() {
   return (
     <Page title="Bucket list" name="bucket">
       <div className="notepad paper">
-        {loading && <p>One second...</p>}
+        {loading && <Loading inline label="Loading the list" />}
         {failed && <p>Couldn't load the list. Refresh to try again.</p>}
         {!loading && !failed && open.length === 0 && <p>Nothing here yet. What should we do together?</p>}
         <ul className="bucket-items">{rows(open)}</ul>
