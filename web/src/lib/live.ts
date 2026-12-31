@@ -1,4 +1,4 @@
-import { isDemo, neon } from "./neon";
+import { getSession, isDemo, neon } from "./neon";
 
 /** Said to the other person's scrapbook while both are open. Nothing here is saved. */
 export type LiveMessage = { who: string } & (
@@ -43,9 +43,9 @@ function connect(onMessage: (message: LiveMessage) => void): Line {
   let [retry, watch]: (ReturnType<typeof setTimeout> | undefined)[] = [];
 
   async function renew() {
-    const { data } = await neon!.auth.getSession();
-    if (data.session) authorization = { host, Authorization: data.session.access_token };
-    return Boolean(data.session);
+    const session = await getSession();
+    if (session) authorization = { host, Authorization: session.access_token };
+    return Boolean(session);
   }
   const renewing = setInterval(() => void renew().catch(console.error), RENEW_EVERY);
 

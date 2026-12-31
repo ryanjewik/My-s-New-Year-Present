@@ -1,7 +1,7 @@
 import type { WrappedSlide } from "../wrapped/types";
 import type { BucketItem } from "./bucket";
 import type { Media, TripEvent } from "./media";
-import { neon } from "./neon";
+import { getSession, neon } from "./neon";
 import type { BookPage, PageItem } from "../scrapbook/geometry";
 import type { Group } from "../scrapbook/groups";
 import type { PageChange } from "../scrapbook/pageLog";
@@ -109,8 +109,7 @@ const live: DataSource = {
     return data;
   },
   async getMe() {
-    const { data } = await client().auth.getSession();
-    return data.session?.user.id ?? null;
+    return (await getSession())?.user.id ?? null;
   },
   async getPageChanges(pageId, count, before) {
     const all = client().from("page_changes").select("*");
@@ -143,5 +142,7 @@ const live: DataSource = {
 
 export async function getData(): Promise<DataSource> {
   if (import.meta.env.DEV && !neon) return (await import("./demo")).demo;
+  // Every request needs a login that hasn't run out, and getting a new one can take a few tries
+  if (neon) await getSession();
   return live;
 }

@@ -11,9 +11,13 @@ export async function pictureReady(url: string) {
   await image.decode().then(() => seen.add(url), () => {});
 }
 
+/** A photo can fail to arrive on a weak connection, so it gets a few chances. */
+const CHANCES = 4;
+
 /** A photo that fades in once it's ready, with a spinning blossom until then. */
 export function Photo({ src, alt, className = "", lazy = false, style }: { src: string; alt: string; className?: string; lazy?: boolean; style?: CSSProperties }) {
   const [shown, setShown] = useState<string | null>(seen.has(src) ? src : null);
+  const [failures, setFailures] = useState(0);
   const ready = shown === src;
   const show = () => {
     seen.add(src);
@@ -23,6 +27,8 @@ export function Photo({ src, alt, className = "", lazy = false, style }: { src: 
     <>
       {!ready && <Spinner />}
       <img
+        // A new key makes the browser ask for it again
+        key={failures}
         className={`photo-fade ${ready ? "ready" : ""} ${className}`}
         src={src}
         alt={alt}
@@ -35,8 +41,10 @@ export function Photo({ src, alt, className = "", lazy = false, style }: { src: 
           if (!ready && image?.complete && image.naturalWidth) show();
         }}
         onLoad={show}
-        // Nothing more to wait for
-        onError={() => setShown(src)}
+        onError={() => {
+          if (failures + 1 < CHANCES) setTimeout(() => setFailures(failures + 1), 1000 * 2 ** failures);
+          else setShown(src); // Nothing more to wait for
+        }}
       />
     </>
   );

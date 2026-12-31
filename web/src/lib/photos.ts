@@ -1,5 +1,6 @@
 import { makeCopies, readDetails } from "./images";
-import { LINKS, isDemo, neon } from "./neon";
+import { LINKS, getSession, isDemo, neon } from "./neon";
+import { patientFetch } from "./patient";
 
 const filesUrl = import.meta.env.VITE_FILES_URL;
 
@@ -8,18 +9,18 @@ export const canStorePhotos = Boolean(neon && filesUrl) || isDemo;
 
 type Size = "original" | "display" | "thumb";
 
-/** Asks one of our Lambdas for something, proving who's signed in. */
-export async function askLambda<Result>(url: string, body: object): Promise<Result> {
-  const { data } = await neon!.auth.getSession();
-  const response = await fetch(url, {
+/** Asks one of our Lambdas for something, proving who's signed in. `send` can be patient if asking twice does no harm. */
+export async function askLambda<Result>(url: string, body: object, send = fetch): Promise<Result> {
+  const session = await getSession();
+  const response = await send(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw Object.assign(new Error(`${new URL(url).pathname} answered ${response.status}`), { status: response.status });
   return response.json() as Promise<Result>;
 }
-const askForLinks = <Result>(path: "/uploads" | "/downloads" | "/song", body: object) => askLambda<Result>(filesUrl + path, body);
+const askForLinks = <Result>(path: "/uploads" | "/downloads" | "/song", body: object) => askLambda<Result>(filesUrl + path, body, patientFetch);
 
 const typesByEnding: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif",

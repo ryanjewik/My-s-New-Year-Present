@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
-import { isDemo, neon } from "./lib/neon";
+import { getSession, isDemo, neon } from "./lib/neon";
 import { listenForTaps } from "./lib/sounds";
 import { Loading } from "./pages/Loading";
 import { Login } from "./pages/Login";
@@ -12,10 +12,7 @@ export function App() {
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
-    neon?.auth.getSession().then(
-      ({ data }) => setSignedIn(data.session !== null),
-      () => setSignedIn(false),
-    );
+    if (neon) getSession().then((session) => setSignedIn(session !== null), () => setSignedIn(false));
   }, []);
 
   useEffect(listenForTaps, []);
